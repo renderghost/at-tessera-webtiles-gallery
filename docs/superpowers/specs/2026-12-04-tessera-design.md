@@ -47,7 +47,10 @@ Hierarchy: **page → tile**. A page holds any number of tiles. Pages and tiles 
 ### Anti-goals (my call): failure even if it "works"
 - **A1.** A running tile reloads, and loses its state, because the user reordered tiles or switched page and came back within the live window (§6.4).
 - **A2.** Tile content runs on any `renderg.host` origin. Tiles would share the site's cookies and saved passwords.
-- **A3.** Anything is published to the user's repo without an explicit confirmation that names the consequence.
+- **A3.** Something becomes public without the user being told first. In practice:
+  - A tile is published (`ing.dasl.masl`) only after an explicit confirmation.
+  - The first gallery write gets a one-time confirmation that the gallery is public (§5.1).
+  - Later edits save immediately.
 - **A4.** The carousel stutters, jumps or reflows neighbours while you swipe.
 - **A5.** Tessera follows a link a tile asks it to open without the user seeing the address.
 
@@ -107,7 +110,8 @@ Hierarchy: **page → tile**. A page holds any number of tiles. Pages and tiles 
   - view anyone's gallery read-only at `/@handle`
   - sign in to create a gallery.
 - **Signed in:** everything, on your own gallery.
-- **First run (decided):** an empty page called "Home" with the big `+` card and a one-line hint. Nothing is written to the repo until the first tile is added. Writing then creates the page and gallery records.
+- **First run (decided):** an empty page called "Home" with the big `+` card and a one-line hint. Nothing is written to the repo until the first tile is added.
+- **First write:** a one-time confirmation reads "Your gallery is public at tessera.renderg.host/@you. Anyone can see your pages." Accepting creates the page and gallery records. Edits after that save immediately, with no confirmation. **(my call)**
 - **Devices (assumed):** the Mac (installed PWA) is primary, then iPhone and iPad. Other browsers are best-effort, above the loader's minimum versions.
 
 ### 5.2 Pages
@@ -125,6 +129,11 @@ Hierarchy: **page → tile**. A page holds any number of tiles. Pages and tiles 
 - **Emoji (decided):** an optional override. While set, it replaces the tile's own icon in tabs and cards. Clearing it restores the icon. Tiles without an icon and without an emoji show a neutral glyph.
 - **Removing a tile:** a confirmation, "Remove 'Minesweeper' from Games?". This only removes it from the gallery and **never deletes** the published `ing.dasl.masl` record, even one the user uploaded. **(my call)**
 - **Move to page…:** available from the context menu and the Organise sheet. **(my call)**
+- **Duplicates (my call):** a tile can be on several pages, but only once per page.
+  - Adding a tile that's already on the current page turns the button into **Go to it**.
+  - Moving a tile to a page that already has it is blocked, with a message.
+  - Copies of the same tile on different pages run in separate frames, with separate state.
+  - Each entry has its own stable `id` (§7), so the rule could be relaxed later without migrating records.
 
 ### 5.4 Editing affordances (all four decided)
 1. **Inline.**
@@ -144,7 +153,7 @@ The `+` card is a large portrait card, always the last slot on a page. Activatin
 - **Search:** by name, description and author.
 - **Category filters:** chips.
 - **Sort:** newest or most liked.
-- **Live preview:** run the tile before adding it.
+- **Live preview:** run the tile before adding it. Preview frames are throwaway frames inside the directory sheet: state from a preview does not carry over to the carousel after "Add & open". **(my call)**
 - **Two buttons per tile:**
   - **Add** keeps the sheet open, and the card shows a tick.
   - **Add & open** closes the sheet and glides to the new tile.
@@ -152,7 +161,7 @@ The `+` card is a large portrait card, always the last slot on a page. Activatin
   - the screenshot, or the icon on the tile's `background_color`
   - name, author handle and avatar
   - categories and like count
-  - "On <page>" if it's already in your gallery. **(my call)**
+  - "On Games, Work", listing the pages it's already on. **(my call)**
 - Tapping the author filters by author. **(my call)**
 
 **Add from link (decided).** Accepted forms, detected as you paste:
@@ -179,7 +188,7 @@ The form resolves the link and shows the tile card with Add and Add & open. Inva
    - compute the DRISL `cid`
    - call `putRecord` on `ing.dasl.masl`.
 6. `POST https://appmosphe.re/api/index` with `{"actor": did}`, so the tile is listed within seconds. **(my call)**
-7. Add the tile to the end of the current page.
+7. Add the tile to the end of the current page. If this was an update to a tile already in the gallery, add nothing; go to the tile instead.
 
 If any blob upload fails, no record is written; the PDS garbage-collects orphan blobs. Surface the PDS's size-limit errors per file.
 
@@ -197,12 +206,35 @@ If a referenced record no longer exists, the slot shows "This tile is no longer 
 
 ## 6. Carousel and stage design
 
-### 6.1 Layout (interpretation: my call; please check)
-- Each page's tiles occupy **uniform slots**. A slot is the stage box: the viewport, minus the rail or bottom bar, the tab strip, and side gutters wide enough for neighbours to peek in. This is roughly 6–8% of the width each side on desktop and about 4% on iPhone.
-- The **current slot** is centred at scale 1.
-- **Neighbour slots** are at **scale 0.9**, slightly dimmed, with a fixed gap. Further slots are positioned the same way but are off-screen.
-- Because every slot has the same box, the layout never shifts when tiles of different shapes become current. This is how the "stable" 90% neighbours requirement is read.
-- Within its slot, a tile is centred and fitted (§6.3). Spare space shows the page background.
+### 6.1 Layout (decided: match the current tile's height)
+
+Barry's words: "Neighbours are drawn at 90% of the current tile's height, keeping their own proportions. Objects lined up along a vertical centre point. The height of the current tile is always consistent so that we have stability. Tiles of different sizes and proportions are scaled to this. Ultra wide and ultra tall tiles … must fit in this safe zone."
+
+**Safe zone.** The stage area is the viewport minus:
+- the rail or bottom bar
+- the tab strip, or the dots-and-name bar
+- a minimum peek gutter on each side, so neighbours always show: about 6% of the width (at least 48 px) on desktop, about 20 px on iPhone. **(my call)**
+
+What remains is the safe zone, **W** wide and **H** tall.
+
+**Box rule.** For a tile with aspect ratio `a = w / h` (from §6.3):
+- The **current** tile's box is `(H·a, H)`. If `H·a > W` (ultra-wide), it is `(W, W/a)` instead.
+- Ultra-tall tiles fit automatically: they are full height and narrow.
+- So the current tile's height is always **H**, except for ultra-wide tiles, which are capped by the width.
+
+**Neighbours.** Each neighbour is drawn at **0.9 × its own box**. For ordinary tiles that means 0.9 × H tall, in its own proportions. Neighbours are slightly dimmed.
+
+**Alignment and spacing.**
+- Every tile is vertically centred on the **same horizontal centre line**.
+- Adjacent boxes are separated by a fixed gap: about 24 px on desktop and 12 px on iPhone. **(my call)**
+- Positions are computed outwards from the current tile, so how much of a neighbour peeks depends on the widths involved.
+- Tiles beyond the neighbours sit off-screen, but the next two on each side render as previews, so flicks look continuous.
+
+**In motion.** As a tile travels from a neighbour position to the centre, its scale interpolates continuously from 0.9 to 1, and positions recompute every frame so the gaps stay constant.
+
+**Stability.** The height never jumps. Only widths differ between tiles, and they change smoothly as you move.
+
+**The `+` card** follows the same rules, with a fixed portrait aspect of 3:4. **(my call)**
 
 ### 6.2 Moving between tiles (decided: live centre, swipe gutters)
 - The centre tile is live and receives touch and clicks directly.
@@ -211,6 +243,7 @@ If a referenced record no longer exists, the slot shows "This tile is no longer 
   - On release, velocity and distance pick the destination: the next slot, or a flick that spans several.
   - At the ends the motion rubber-bands. The `+` card is the last slot.
   - Vertical drags on the gutters change page.
+  - On iPhone the side gutters are narrow, so the **dots-and-name bar** under the tile (full width, at least 56 px tall) is the main swipe zone, along with the neighbours' peeking edges. **(my call)**
 - **Trackpad:** horizontal `wheel` deltas over non-tile areas accumulate and snap at the end of the gesture. Vertical wheel deltas over the rail change page.
 - **Tap or click** a neighbour slot, or a tab, to go to it.
 - **Keyboard,** when focus is in Tessera rather than inside a tile:
@@ -228,14 +261,27 @@ If a referenced record no longer exists, the slot shows "This tile is no longer 
   - Under `prefers-reduced-motion`, slides become a 150 ms cross-fade.
   - Animate transforms and opacity only.
 
-### 6.3 Fitting a tile (decided: size protocol, then scale)
-- **Size protocol:**
-  - Use `tileSize(tile, frame, { width: 'tile', limits, apply })` from `@dasl/tile-loader/size`.
-  - Offer the slot's size as the limits, but never below the tile's declared `minWidth` or `minHeight`. The loader lets the context's limits win, and we don't want to squash a tile below its minimum.
-  - Tessera supplies `apply` and sizes the box itself.
-- **Scaling:** if the granted size is larger than the slot, scale the frame down uniformly with a CSS transform: `scale = min(slotW / w, slotH / h)`. Never scale above 1.
-- **No `sizing`:** a tile without `sizing` gets the full slot.
-- **Tall tiles:** `fit: "height"` tiles taller than the slot are capped at the slot's height and scroll inside.
+### 6.3 Fitting a tile (decided: size protocol, then scale to the box)
+
+**Where a tile's aspect ratio comes from,** in order of preference: **(my call)**
+1. The size it settled at through the size protocol, once it is running.
+2. The manifest's `sizing.width` and `sizing.height`.
+3. The `sizes` of its first screenshot.
+4. Otherwise, the safe zone's own aspect ratio (W:H). Tiles that declare no shape fill the safe zone and reflow.
+
+**Size protocol:**
+- Use `tileSize(tile, frame, { width: 'tile', limits, apply })` from `@dasl/tile-loader/size`. Tessera supplies `apply` and sizes the box itself.
+- Offer the tile its box size (§6.1), clamped to the tile's declared min/max range. Never offer less than the declared minimum. The loader lets the context's limits win, and a tile must not be squashed below its minimum.
+- Tiles with a range therefore usually reflow to fill their box exactly, at scale 1.
+- If a running tile's settled size changes its aspect ratio, its box (and the neighbours' positions) animate to the new layout. The height stays H.
+
+**Scaling:**
+- The frame is scaled uniformly with a CSS transform so that it fills its box: `scale = boxH / h`.
+- **Scaling up is allowed**, so small fixed-size tiles grow to height H. Browsers redraw HTML and text sharply at any scale; bitmaps inside a tile may soften. (This replaces the earlier "never scale above 1".)
+
+**Content-height tiles.** Tiles with `fit: "height"` take their aspect ratio from their declared width and height, not from their content height. The frame is capped at the box height and the content scrolls inside, so a long article never shrinks to an unreadable sliver.
+
+**If the M1 spike finds scaled iframes mishandle input:** run frames at 1:1 inside their box instead. Offer the exact box size; tiles that can't take it are letterboxed and scroll.
 
 ### 6.4 Live frames, previews and the pool (decided: keep last 3 alive)
 - **One persistent frame layer** holds every live tile iframe for the whole session. Frames are only ever transformed, shown or hidden, never re-parented or reordered in the DOM (A1).
@@ -279,6 +325,7 @@ host.renderg.tessera.page      key: tid
 
 #tileRef
 {
+  id:      string             // stable per entry (e.g. a TID); used for reorder, rename, conflict reapply
   uri:     at-uri             // at://<did>/ing.dasl.masl/<rkey>  (DID, never handle)
   label?:  string             // rename override, maxGraphemes 64
   emoji?:  string             // icon override, maxGraphemes 1
@@ -299,7 +346,10 @@ host.renderg.tessera.page      key: tid
   - Client metadata at `https://tessera.renderg.host/oauth-client-metadata.json`; redirect to `/oauth/callback`.
   - Scopes: `atproto repo:host.renderg.tessera.gallery repo:host.renderg.tessera.page repo:ing.dasl.masl blob:*/*`.
   - Use a loopback client for local development.
-  - Sign-in asks for a handle. Sessions persist and refresh silently. Sign-out revokes the session.
+  - Sign-in asks for a handle. Sign-out revokes the session.
+  - **Public client, no server (decided).** Tessera is a browser-only "public" OAuth client. The AT OAuth spec limits such sessions, and each refresh token, to about **2 weeks**. Within that window, refresh is silent.
+  - When the session ends, Tessera shows a calm "Sign in again" prompt that keeps your place. Edits made while signed out are blocked, not lost.
+  - A confidential client (a small server holding a signing key) can be added later without touching anything but the sign-in module.
 - **Reads:**
   - Your own gallery is read from your PDS.
   - Public galleries: resolve handle → DID → PDS, then `getRecord` for `gallery/self` and `listRecords` for pages. No auth.
@@ -387,7 +437,15 @@ host.renderg.tessera.page      key: tid
 ## 15. Delivery (decided: staged)
 - **M1: see tiles.**
   - Scaffold: SvelteKit static, PWA shell, Vercel deploy at `tessera.renderg.host`.
-  - **Spike first:** confirm tiles from `load.webtil.es` run correctly inside installed PWAs (iOS standalone, Mac Safari Add to Dock), and that transformed, scaled iframes take input correctly.
+  - **Spike first (day one), in browser tabs and in installed apps (iOS and iPadOS standalone, Mac Safari Add to Dock, Mac Chrome).** Confirm that:
+    1. tiles from `load.webtil.es` run
+    2. iframes scaled up and down with transforms take touch, pointer and keyboard input correctly
+    3. the OAuth redirect completes. Standalone apps may hand the sign-in step to the browser, which keeps separate storage.
+
+    **If anything fails, decide with Barry using the results (decided).** The options are:
+    - self-host the loading server on a separate domain
+    - show "Open in browser to run tiles" in installed apps
+    - the 1:1 fallback in §6.3.
   - OAuth sign-in and sign-out.
   - Directory with search, filters, sort and preview.
   - **Add** to the current page. **(my call, so M1 has real data to view)**
@@ -413,7 +471,8 @@ host.renderg.tessera.page      key: tid
 - Vercel and Cloudflare DNS wiring (CNAME `tessera` → Vercel).
 
 ## 17. Risks
-- **Third-party tile frames in installed PWAs.** Service workers in frames from other sites inside an installed PWA may behave differently, especially on iOS. Retired by the M1 spike. Fallback: self-host the loading server.
+- **Third-party tile frames in installed PWAs.** Service workers in frames from other sites inside an installed PWA may behave differently, especially on iOS. Retired by the M1 spike, which also covers OAuth redirects and input on scaled iframes. Fallbacks are chosen with Barry after the spike (§15).
+- **Two-week sign-in.** Users of the installed app will be asked to sign in again roughly every two weeks. Accepted for v1.
 - **appmosphe.re API stability.** The API is undocumented and versionless. Mitigated by the adapter and the relay fallback.
 - **Public loading server.** `load.webtil.es` availability and version churn (the `version` error) are outside our control. Mitigated by the single config value and clear error states.
 - **Gesture conflicts.** Users may expect to swipe on the tile itself. Mitigated by visible gutters and neighbours, tab and dot navigation, and first-run hints.
