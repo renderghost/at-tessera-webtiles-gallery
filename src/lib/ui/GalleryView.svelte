@@ -29,6 +29,7 @@
 		setPageEmoji,
 		setTileEmoji
 	} from '#lib/gallery/ops.js';
+	import type { TileEntry } from '#lib/gallery/model.js';
 	import type { GalleryStore } from '#lib/gallery/store.svelte.js';
 	import type { StageController, StageItem } from '#lib/tiles/stage-controller.svelte.js';
 	import { announce } from '#lib/util/announce.svelte.js';
@@ -38,6 +39,7 @@
 	import DotsBar from './DotsBar.svelte';
 	import EmojiPicker from './EmojiPicker.svelte';
 	import MovePageMenu from './MovePageMenu.svelte';
+	import OrganiseSheet from './OrganiseSheet.svelte';
 	import Rail from './Rail.svelte';
 	import Stage from './Stage.svelte';
 	import TabStrip from './TabStrip.svelte';
@@ -54,8 +56,23 @@
 		/** Glide to this tile, then call onRevealed. */
 		reveal?: Reveal | null;
 		onRevealed?: () => void;
+		/** Edit mode: handles, name fields and remove buttons on the tabs and the side rail. */
+		editing?: boolean;
+		/** The Organise sheet is open. */
+		organising?: boolean;
 	}
-	let { store, editable, initialPage, onOpenDirectory, rememberAs, onPageChange, reveal = null, onRevealed }: Props = $props();
+	let {
+		store,
+		editable,
+		initialPage,
+		onOpenDirectory,
+		rememberAs,
+		onPageChange,
+		reveal = null,
+		onRevealed,
+		editing = false,
+		organising = $bindable(false)
+	}: Props = $props();
 
 	type Remembered = { page?: string; tile?: string };
 	function recall(): Remembered {
@@ -104,6 +121,15 @@
 	// Names and previews for tiles the directory feed doesn't list: looked up once the feed has loaded.
 	$effect(() => {
 		const uris = (page?.tiles ?? []).map((t) => t.uri);
+		void catalogueSettled().then(() => {
+			for (const uri of uris) void catalogue.ensure(uri);
+		});
+	});
+
+	// The Organise sheet lists every page's tiles: look those names up too.
+	$effect(() => {
+		if (!organising) return;
+		const uris = pages.flatMap((p) => p.tiles.map((t) => t.uri));
 		void catalogueSettled().then(() => {
 			for (const uri of uris) void catalogue.ensure(uri);
 		});
@@ -205,13 +231,13 @@
 	let deleting = $state<{ name: string; tiles: number } | null>(null);
 	let confirmDelete = $state<ConfirmDialog>();
 
-	async function removePage(rkey: string) {
+	async function removePage(rkey: string): Promise<boolean> {
 		const target = pages.find((p) => p.rkey === rkey);
-		if (!target || !confirmDelete) return;
+		if (!target || !confirmDelete) return false;
 		deleting = { name: target.name, tiles: target.tiles.length };
 		const ok = await confirmDelete.open();
 		deleting = null;
-		if (!ok) return;
+		if (!ok) return false;
 		const index = pages.indexOf(target);
 		const wasCurrent = target === page;
 		const lastOne = pages.length === 1;
@@ -219,9 +245,10 @@
 		const home = lastOne ? homePage(newTid(), now) : undefined;
 		// Where to land when the page in view goes: the next page, else the one before, else the new Home.
 		const landing = home?.rkey ?? (pages[index + 1] ?? pages[index - 1])?.rkey;
-		if (!(await store.apply(deletePage(rkey, home)))) return;
+		if (!(await store.apply(deletePage(rkey, home)))) return false;
 		if (wasCurrent && landing) pageRkey = landing;
 		announce(`Deleted page ${target.name}`);
+		return true;
 	}
 
 	// The tile menu (§5.3): opened from a tab or the tile's name, by right-click, Shift+F10 or a held finger.
@@ -237,10 +264,14 @@
 	let tileRenaming = $state<string | null>(null);
 
 	const itemOf = (key: string | undefined) => (key ? items.find((it) => it.key === key) : undefined);
-	const entryOf = (key: string | undefined) => (key ? page?.tiles.find((t) => t.id === key) : undefined);
-	const nameOfKey = (key: string) => {
-		const item = itemOf(key);
-		return item ? (controller?.nameOf(item) ?? item.name) : 'this tile';
+	const entryOf = (key: string | undefined, rkey = page?.rkey) =>
+		key ? pages.find((p) => p.rkey === rkey)?.tiles.find((t) => t.id === key) : undefined;
+	/** A tile's name as shown: its label, else its own name, on any page. */
+	const tileName = (entry: TileEntry) =>
+		entry.label || catalogue.byUri(entry.uri)?.name || controller?.titles[entry.uri] || 'Untitled tile';
+	const nameOfKey = (key: string, rkey = page?.rkey) => {
+		const entry = entryOf(key, rkey);
+		return entry ? tileName(entry) : 'this tile';
 	};
 
 	const tileMenuItems = $derived.by<MenuItem[]>(() => {
@@ -254,7 +285,7 @@
 			...(entry?.label ? [{ label: 'Reset name', icon: ArrowCounterClockwise, action: () => void renameTileTo(item.key, undefined) }] : []),
 			{ label: 'Emoji', icon: Smiley, action: () => (tilePicking = belowOrAbove(anchor)) },
 			...(pages.length > 1 ? [{ label: 'Move to page…', icon: ArrowBendUpRight, action: () => (moving = anchor) }] : []),
-			{ label: 'Remove from page', icon: Trash, danger: true, action: () => void remove(item) }
+			{ label: 'Remove from page', icon: Trash, danger: true, action: () => void removeEntry(page!.rkey, item.key) }
 		];
 	});
 
@@ -291,22 +322,25 @@
 		refocus(anchor);
 	}
 	/** Bound to its tile now, so it still knows which once the menu that calls it has gone. */
-	const moveHere = (key: string) => (toRkey: string) => void moveToPage(key, toRkey);
+	const moveHere = (from: string, key: string) => (toRkey: string) => void moveToPage(from, key, toRkey);
 
-	async function moveTileTo(key: string, toIndex: number) {
-		if (!page) return;
-		const name = nameOfKey(key);
-		const total = page.tiles.length;
-		if (await store.apply(moveTile(page.rkey, key, toIndex))) announce(`Moved ${name} to position ${toIndex + 1} of ${total}`);
+	// Each tile edit names its page: the tab strip's is the page in view, the Organise sheet's any page.
+	async function moveTileTo(key: string, toIndex: number, rkey = page?.rkey) {
+		const target = pages.find((p) => p.rkey === rkey);
+		if (!target) return;
+		const name = nameOfKey(key, target.rkey);
+		const total = target.tiles.length;
+		if (await store.apply(moveTile(target.rkey, key, toIndex))) announce(`Moved ${name} to position ${toIndex + 1} of ${total}`);
 	}
 
-	async function renameTileTo(key: string, label: string | undefined) {
-		if (!page) return;
-		const before = nameOfKey(key);
+	async function renameTileTo(key: string, label: string | undefined, rkey = page?.rkey) {
+		const entry = entryOf(key, rkey);
+		if (!entry || !rkey) return;
+		const before = tileName(entry);
 		// The tile's own name, typed back in, is a reset: the tab follows the author's name again.
-		const own = itemOf(key)?.preview?.name;
+		const own = catalogue.byUri(entry.uri)?.name;
 		const next = label !== undefined && label.trim() === own ? undefined : label;
-		if (!(await store.apply(renameTile(page.rkey, key, next)))) return;
+		if (!(await store.apply(renameTile(rkey, key, next)))) return;
 		announce(next === undefined ? `${before} has its own name again` : `Renamed ${before} to ${next}`);
 	}
 
@@ -315,19 +349,18 @@
 		if (name !== undefined) void renameTileTo(key, name);
 	}
 
-	async function setTileEmojiTo(key: string, emoji: string | undefined) {
-		if (!page) return;
-		const name = nameOfKey(key);
-		if (!(await store.apply(setTileEmoji(page.rkey, key, emoji)))) return;
+	async function setTileEmojiTo(key: string, emoji: string | undefined, rkey = page?.rkey) {
+		if (!rkey) return;
+		const name = nameOfKey(key, rkey);
+		if (!(await store.apply(setTileEmoji(rkey, key, emoji)))) return;
 		announce(emoji ? `${name} now shows ${emoji}` : `Removed the emoji from ${name}`);
 	}
 
-	async function moveToPage(key: string, toRkey: string) {
-		const from = page;
+	async function moveToPage(fromRkey: string, key: string, toRkey: string) {
 		const to = pages.find((p) => p.rkey === toRkey);
-		if (!from || !to) return;
-		const name = nameOfKey(key);
-		if (await store.apply(moveTileToPage(from.rkey, key, toRkey))) announce(`Moved ${name} to ${to.name}`);
+		if (!to) return;
+		const name = nameOfKey(key, fromRkey);
+		if (await store.apply(moveTileToPage(fromRkey, key, toRkey))) announce(`Moved ${name} to ${to.name}`);
 	}
 
 	async function movePageTo(rkey: string, toIndex: number) {
@@ -339,18 +372,21 @@
 		if (await store.apply(movePage(rkey, toIndex))) announce(`Moved page ${target.name} to position ${toIndex + 1} of ${total}`);
 	}
 
-	let removing = $state<StageItem | null>(null);
+	let removing = $state<{ tile: string; page: string } | null>(null);
 	let confirmRemove = $state<ConfirmDialog>();
 
-	async function remove(item: StageItem) {
-		if (!page || !confirmRemove) return;
-		removing = item;
-		const target = page;
-		const name = controller?.nameOf(item) ?? item.name;
+	/** Asks, then takes the tile off its page. True once it has gone. */
+	async function removeEntry(rkey: string, key: string): Promise<boolean> {
+		const target = pages.find((p) => p.rkey === rkey);
+		const entry = target?.tiles.find((t) => t.id === key);
+		if (!target || !entry || !confirmRemove) return false;
+		const name = tileName(entry);
+		removing = { tile: name, page: target.name };
 		const ok = await confirmRemove.open();
 		removing = null;
-		if (!ok) return;
-		if (await store.apply(removeTile(target.rkey, item.key))) announce(`Removed ${name} from ${target.name}`);
+		if (!ok || !(await store.apply(removeTile(target.rkey, key)))) return false;
+		announce(`Removed ${name} from ${target.name}`);
+		return true;
 	}
 </script>
 
@@ -368,6 +404,7 @@
 			onDelete={editable ? removePage : undefined}
 			onEmoji={editable ? setEmoji : undefined}
 			onMovePage={editable ? movePageTo : undefined}
+			editing={editable && editing}
 			bind:renaming
 		/>
 	{/if}
@@ -382,6 +419,8 @@
 				onMove={editable ? moveTileTo : undefined}
 				onMenu={editable ? openTileMenu : undefined}
 				onRenamed={editable ? onTileRenamed : undefined}
+				editing={editable && editing}
+				onRemove={editable ? (key: string) => void removeEntry(page!.rkey, key) : undefined}
 			/>
 		{/if}
 
@@ -398,7 +437,7 @@
 					onAdd={onOpenDirectory}
 					{onIndexChange}
 					onPageStep={stepPage}
-					onRemove={editable ? remove : undefined}
+					onRemove={editable ? (item: StageItem) => void removeEntry(page!.rkey, item.key) : undefined}
 					keep={entryKeys}
 				/>
 				{#if !editable && items.length === 0}
@@ -436,9 +475,27 @@
 	{/if}
 </div>
 
+{#if organising && editable}
+	<OrganiseSheet
+		{pages}
+		nameOf={tileName}
+		iconOf={(entry) => catalogue.byUri(entry.uri)?.iconUrl}
+		onMovePage={(rkey, to) => void movePageTo(rkey, to)}
+		onRenamePage={(rkey, name) => void renamePageTo(rkey, name)}
+		onPageEmoji={(rkey, emoji) => void setEmoji(rkey, emoji)}
+		onDeletePage={removePage}
+		onMoveTile={(rkey, key, to) => void moveTileTo(key, to, rkey)}
+		onMoveTileToPage={(from, key, to) => void moveToPage(from, key, to)}
+		onRenameTile={(rkey, key, label) => void renameTileTo(key, label, rkey)}
+		onTileEmoji={(rkey, key, emoji) => void setTileEmojiTo(key, emoji, rkey)}
+		onRemoveTile={removeEntry}
+		onClose={() => (organising = false)}
+	/>
+{/if}
+
 <ConfirmDialog
 	bind:this={confirmRemove}
-	title={removeTileTitle(removing ? (controller?.nameOf(removing) ?? removing.name) : 'this tile', page?.name ?? 'this page')}
+	title={removeTileTitle(removing?.tile ?? 'this tile', removing?.page ?? page?.name ?? 'this page')}
 	body="The tile stays published by its author."
 	confirmLabel="Remove"
 	danger
@@ -465,7 +522,7 @@
 		{pages}
 		x={anchor.x}
 		y={anchor.y}
-		onMove={moveHere(anchor.key)}
+		onMove={moveHere(from, anchor.key)}
 		onClose={closeMoving}
 	/>
 {/if}

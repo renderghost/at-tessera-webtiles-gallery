@@ -6,6 +6,9 @@
  *   letting go without moving calls `onHold` (the context menu's cue on touch).
  * - The items never move in the DOM. A ghost follows the pointer, and the others slide aside by
  *   transform to preview where it will land (FLIP-style), so nothing is re-parented (A1).
+ * - With `handle`, only a press on an item's handle drags it, and a finger drags at once: a
+ *   handle means nothing else, so there's no hold to wait for.
+ * - Let go outside the list and `onDrop` is asked first (dropping a tile on another page).
  * - Escape, or the browser taking the pointer back, cancels.
  */
 import type { ActionReturn } from 'svelte/action';
@@ -21,6 +24,14 @@ export interface SortableOptions {
 	onHold?: (id: string, x: number, y: number) => void;
 	/** Off, the list neither drags nor holds. */
 	enabled?: boolean;
+	/** A selector: only a press inside an item's handle starts a drag. */
+	handle?: string;
+	/** The pointer moved while dragging (to light up a drop target outside the list). */
+	onDragOver?: (id: string, x: number, y: number) => void;
+	/** Let go outside the list: true when the drop was taken, and the item doesn't also move. */
+	onDrop?: (id: string, x: number, y: number) => boolean;
+	/** A drag ended, however it ended. */
+	onDragEnd?: () => void;
 }
 
 /** Where an item dragged from `from` lands: one place on for every other item's midpoint the pointer has passed. */
@@ -66,9 +77,14 @@ export function sortable(node: HTMLElement, initial: SortableOptions): ActionRet
 	const along = (e: { clientX: number; clientY: number }) => (opts.axis === 'x' ? e.clientX : e.clientY);
 
 	function itemAt(target: EventTarget | null): HTMLElement | null {
-		const el = target instanceof Element ? target.closest<HTMLElement>('[data-sort-id]') : null;
-		return el && node.contains(el) ? el : null;
+		if (!(target instanceof Element)) return null;
+		const from = opts.handle ? target.closest(opts.handle) : target;
+		const el = from?.closest<HTMLElement>('[data-sort-id]') ?? null;
+		// One of this list's own items: a list nested in an item has its own.
+		return el && el.parentElement === node ? el : null;
 	}
+
+	const itemEl = (id: string) => node.querySelector<HTMLElement>(`:scope > [data-sort-id="${CSS.escape(id)}"]`);
 
 	function onpointerdown(e: PointerEvent) {
 		if (opts.enabled === false || press || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -77,8 +93,9 @@ export function sortable(node: HTMLElement, initial: SortableOptions): ActionRet
 		const id = el?.dataset.sortId;
 		if (!el || !id) return;
 		const touch = e.pointerType !== 'mouse';
-		press = { id, el, pointerId: e.pointerId, touch, x: e.clientX, y: e.clientY, lifted: !touch };
-		if (touch) {
+		const waits = touch && !opts.handle;
+		press = { id, el, pointerId: e.pointerId, touch, x: e.clientX, y: e.clientY, lifted: !waits };
+		if (waits) {
 			press.timer = setTimeout(() => {
 				if (!press) return;
 				press.lifted = true;
@@ -99,13 +116,16 @@ export function sortable(node: HTMLElement, initial: SortableOptions): ActionRet
 			if (moved < (press.touch ? TOUCH_SLOP : MOUSE_SLOP)) return;
 			begin(e);
 		}
-		if (drag) update(e);
+		if (drag) {
+			update(e);
+			opts.onDragOver?.(press!.id, e.clientX, e.clientY);
+		}
 	}
 
 	function begin(e: PointerEvent) {
 		if (!press) return;
 		const order = opts.items();
-		const els = order.map((id) => node.querySelector<HTMLElement>(`[data-sort-id="${CSS.escape(id)}"]`));
+		const els = order.map(itemEl);
 		const from = order.indexOf(press.id);
 		if (from < 0 || els.some((el) => !el)) return reset();
 		const rects = (els as HTMLElement[]).map((el) => el.getBoundingClientRect());
@@ -132,7 +152,8 @@ export function sortable(node: HTMLElement, initial: SortableOptions): ActionRet
 			boxShadow: 'var(--shadow-lift)',
 			transition: 'none'
 		});
-		document.body.appendChild(ghost);
+		// Inside a modal dialog, the ghost must be too: anything outside sits beneath it.
+		(node.closest('dialog') ?? document.body).appendChild(ghost);
 		try {
 			node.setPointerCapture(press.pointerId);
 		} catch {
@@ -176,9 +197,12 @@ export function sortable(node: HTMLElement, initial: SortableOptions): ActionRet
 		if (!press || e.pointerId !== press.pointerId) return;
 		const done = press;
 		const moved = drag ? { id: done.id, from: drag.from, to: drag.to } : null;
+		const r = node.getBoundingClientRect();
+		const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
 		reset();
 		if (moved) {
 			swallowClick();
+			if (outside && opts.onDrop?.(moved.id, e.clientX, e.clientY)) return;
 			if (moved.to !== moved.from) opts.onMove(moved.id, moved.to);
 		} else if (done.touch && done.lifted) {
 			swallowClick();
@@ -225,9 +249,11 @@ export function sortable(node: HTMLElement, initial: SortableOptions): ActionRet
 			}
 			window.removeEventListener('keydown', onkeydown, true);
 		}
+		const dragged = !!drag;
 		node.classList.remove('sorting');
 		press = null;
 		drag = null;
+		if (dragged) opts.onDragEnd?.();
 	}
 
 	node.addEventListener('pointerdown', onpointerdown);

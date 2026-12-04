@@ -10,9 +10,11 @@
 	interface Props {
 		/** A heading beside the wordmark, e.g. "@alice.test’s tiles". */
 		title?: string;
+		/** Buttons for the gallery (Edit, Organise), before the theme button. Style them with `header-btn`. */
+		actions?: Snippet;
 		children: Snippet;
 	}
-	let { title, children }: Props = $props();
+	let { title, actions, children }: Props = $props();
 
 	const theme = useTheme();
 	const NEXT: Record<ThemePreference, ThemePreference> = { system: 'light', light: 'dark', dark: 'system' };
@@ -28,6 +30,7 @@
 		<a class="home" href="/" aria-label="Tessera home"><Wordmark size={24} /></a>
 		{#if title}<h1 class="title">{title}</h1>{/if}
 		<div class="actions">
+			{@render actions?.()}
 			<button
 				type="button"
 				class="icon"
@@ -99,7 +102,8 @@
 		white-space: nowrap;
 	}
 	.icon,
-	.text {
+	.text,
+	.actions :global(.header-btn) {
 		display: inline-grid;
 		place-items: center;
 		min-width: var(--target);
@@ -122,9 +126,26 @@
 		position: relative;
 		min-height: 0;
 	}
+	.actions :global(.header-btn) {
+		display: inline-flex;
+		gap: var(--space-2);
+		align-items: center;
+	}
 	@media (max-width: 640px) {
 		.who {
 			display: none;
+		}
+		/* Phones keep the icon; the word stays for screen readers. */
+		.actions :global(.header-btn .label) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+		.actions :global(.header-btn:has(.label)) {
+			padding: 0;
 		}
 	}
 </style>

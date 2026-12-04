@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import DotsSixVertical from 'phosphor-svelte/lib/DotsSixVertical';
+	import X from 'phosphor-svelte/lib/X';
 	import type { StageController, StageItem } from '#lib/tiles/stage-controller.svelte.js';
 	import InlineEdit from './InlineEdit.svelte';
+	import NameField from './NameField.svelte';
 	import { sortable } from './sortable.js';
 
 	interface Props {
@@ -16,8 +19,21 @@
 		onMenu?: (key: string, x: number, y: number, opener: HTMLElement) => void;
 		/** A new name, or undefined when the edit was cancelled. */
 		onRenamed?: (key: string, name: string | undefined) => void;
+		/** Edit mode (§5.4): every tab shows a handle, its name as a field, and a remove button. */
+		editing?: boolean;
+		onRemove?: (key: string) => void;
 	}
-	let { controller, pageName, editable = false, renaming = $bindable(null), onMove, onMenu, onRenamed }: Props = $props();
+	let {
+		controller,
+		pageName,
+		editable = false,
+		renaming = $bindable(null),
+		onMove,
+		onMenu,
+		onRenamed,
+		editing = false,
+		onRemove
+	}: Props = $props();
 
 	let list = $state<HTMLElement>();
 	const items = $derived(controller.items);
@@ -66,7 +82,50 @@
 	}
 </script>
 
-{#if items.length}
+{#if items.length && editing}
+	<!-- Edit mode: a list, not tabs: each row holds its own controls. Focusing a row's name still shows its tile. -->
+	<ul
+		class="tabs editing"
+		aria-label="Tiles on {pageName}"
+		bind:this={list}
+		data-testid="tab-strip"
+		use:sortable={{
+			items: () => items.map((it) => it.key),
+			axis: 'x',
+			handle: '.handle',
+			enabled: !!onMove,
+			onMove: (key, to) => onMove?.(key, to)
+		}}
+	>
+		{#each items as item, i (item.key)}
+			{@const name = controller.nameOf(item)}
+			{@const key = item.key}
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+			<li
+				class="tab edit"
+				data-tab={i}
+				data-sort-id={key}
+				aria-current={i === controller.index ? 'true' : undefined}
+				onclick={(e) => {
+					if (!(e.target instanceof Element && e.target.closest('input, button'))) select(i);
+				}}
+			>
+				<span class="handle" aria-hidden="true" title="Drag to reorder"><DotsSixVertical size={16} weight="bold" /></span>
+				{#if item.emoji}
+					<span class="emoji" aria-hidden="true">{item.emoji}</span>
+				{:else if icon(item)}
+					<img class="icon" src={icon(item)} alt="" referrerpolicy="no-referrer" draggable="false" />
+				{/if}
+				<NameField value={name} label="Rename {name}" onCommit={(next) => onRenamed?.(key, next)} onfocus={() => select(i)} />
+				{#if onRemove}
+					<button type="button" class="remove" aria-label="Remove {name}" title="Remove from {pageName}" onclick={() => onRemove(key)}>
+						<X size={14} weight="bold" aria-hidden="true" />
+					</button>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+{:else if items.length}
 	<div
 		class="tabs"
 		role="tablist"
@@ -152,6 +211,50 @@
 	.rename {
 		flex: none;
 		width: 220px;
+	}
+	.editing {
+		margin: 0;
+		list-style: none;
+		align-items: center;
+	}
+	.tab.edit {
+		gap: var(--space-1);
+		width: 236px;
+		max-width: none;
+		padding: 0 var(--space-1);
+		border-color: var(--line);
+		color: var(--ink);
+		cursor: default;
+	}
+	.tab.edit[aria-current='true'] {
+		background: var(--surface-raised);
+		border-color: var(--accent);
+	}
+	.handle {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 24px;
+		height: 32px;
+		color: var(--muted);
+		cursor: grab;
+		touch-action: none;
+	}
+	.remove {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 28px;
+		height: 28px;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: transparent;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.remove:hover {
+		background: color-mix(in srgb, var(--danger) 12%, transparent);
+		color: var(--danger);
 	}
 	.tab:global(.sort-source) {
 		opacity: 0.35;

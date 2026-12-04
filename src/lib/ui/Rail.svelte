@@ -1,14 +1,17 @@
 <script lang="ts">
+	import DotsSixVertical from 'phosphor-svelte/lib/DotsSixVertical';
 	import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import Smiley from 'phosphor-svelte/lib/Smiley';
 	import Trash from 'phosphor-svelte/lib/Trash';
+	import X from 'phosphor-svelte/lib/X';
 	import { WheelStepper } from '#lib/tiles/gestures.js';
 	import { graphemes } from '#lib/util/graphemes.js';
 	import type { Page } from '#lib/gallery/model.js';
 	import ContextMenu, { type MenuItem } from './ContextMenu.svelte';
 	import EmojiPicker from './EmojiPicker.svelte';
 	import InlineEdit from './InlineEdit.svelte';
+	import NameField from './NameField.svelte';
 	import { sortable } from './sortable.js';
 
 	interface Props {
@@ -27,6 +30,8 @@
 		onMovePage?: (rkey: string, toIndex: number) => void;
 		/** The page whose name is being edited inline (the shell sets it after adding a page). */
 		renaming?: string | null;
+		/** Edit mode (§5.4): each page shows a handle, its name as a field and a delete button. Side rail only. */
+		editing?: boolean;
 	}
 	let {
 		pages,
@@ -40,7 +45,8 @@
 		onDelete,
 		onEmoji,
 		onMovePage,
-		renaming = $bindable(null)
+		renaming = $bindable(null),
+		editing = false
 	}: Props = $props();
 
 	const buttons: Record<string, HTMLButtonElement> = {};
@@ -139,18 +145,22 @@
 	}
 </script>
 
-<nav class="rail" class:horizontal aria-label="Pages" {onwheel} data-testid={horizontal ? 'bottom-bar' : 'rail'}>
+<nav class="rail" class:horizontal class:editing aria-label="Pages" {onwheel} data-testid={horizontal ? 'bottom-bar' : 'rail'}>
 	<ul
 		use:sortable={{
 			items: () => pages.map((p) => p.rkey),
 			axis: horizontal ? 'x' : 'y',
 			enabled: sorting,
+			handle: editing ? '.handle' : undefined,
 			onMove: (rkey, to) => onMovePage?.(rkey, to),
 			onHold: (rkey, x, y) => openMenu(rkey, x, y)
 		}}
 	>
 		{#each pages as page (page.rkey)}
-			<li data-sort-id={page.rkey}>
+			<li data-sort-id={page.rkey} class:edit-row={editing}>
+				{#if editing}
+					<span class="handle" aria-hidden="true" title="Drag to reorder"><DotsSixVertical size={16} weight="bold" /></span>
+				{/if}
 				<button
 					bind:this={buttons[page.rkey]}
 					type="button"
@@ -169,6 +179,15 @@
 						<span class="initial" aria-hidden="true">{initial(page.name)}</span>
 					{/if}
 				</button>
+				{#if editing}
+					{@const rkey = page.rkey}
+					<NameField value={page.name} label="Rename {page.name}" onCommit={(name) => onRename?.(rkey, name)} />
+					{#if onDelete}
+						<button type="button" class="remove" aria-label="Delete {page.name}" title="Delete page" onclick={() => onDelete(rkey)}>
+							<X size={14} weight="bold" aria-hidden="true" />
+						</button>
+					{/if}
+				{/if}
 			</li>
 		{/each}
 		{#if renaming && editAt}
@@ -236,6 +255,46 @@
 	.horizontal ul {
 		flex-direction: row;
 		margin: 0 auto;
+	}
+	.editing {
+		width: 272px;
+	}
+	.editing ul {
+		align-items: stretch;
+	}
+	.edit-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+	.edit-row .page {
+		flex: none;
+	}
+	.handle {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 20px;
+		height: 40px;
+		color: var(--muted);
+		cursor: grab;
+		touch-action: none;
+	}
+	.remove {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 28px;
+		height: 28px;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: transparent;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.remove:hover {
+		background: color-mix(in srgb, var(--danger) 12%, transparent);
+		color: var(--danger);
 	}
 	.rename {
 		position: fixed;

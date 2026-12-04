@@ -12,7 +12,9 @@
 	import { GalleryStore } from '#lib/gallery/store.svelte.js';
 	import AppShell from '#lib/ui/AppShell.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import Rows from 'phosphor-svelte/lib/Rows';
 	import DirectorySheet from '#lib/ui/DirectorySheet.svelte';
+	import EditModeToggle from '#lib/ui/EditModeToggle.svelte';
 	import GalleryView, { type Reveal } from '#lib/ui/GalleryView.svelte';
 	import Landing from '#lib/ui/Landing.svelte';
 	import { announce } from '#lib/util/announce.svelte.js';
@@ -24,6 +26,8 @@
 	let store = $state<GalleryStore | null>(null);
 	let currentPageKey = $state<string | undefined>(undefined);
 	let reveal = $state<Reveal | null>(null);
+	let editing = $state(false);
+	let organising = $state(false);
 
 	const directoryOpen = $derived(page.route.id === '/(home)/directory');
 	const signedIn = $derived(session.status === 'signed-in');
@@ -33,6 +37,14 @@
 	const ready = $derived(!!store && !store.loading && !store.loadError);
 	const pages = $derived(ready && store ? store.gallery.pages : []);
 	const currentPage = $derived(pages.find((p) => p.rkey === currentPageKey) ?? pages[0]);
+	const canEdit = $derived(ready && !!store && !store.readOnly);
+
+	// A gallery that can't be edited (yet, or any more) has nothing to organise.
+	$effect(() => {
+		if (canEdit) return;
+		editing = false;
+		organising = false;
+	});
 
 	$effect(() => {
 		const did = account;
@@ -97,7 +109,17 @@
 	}
 </script>
 
-<AppShell>
+{#snippet galleryActions()}
+	{#if canEdit && !directoryOpen}
+		<EditModeToggle bind:editing />
+		<button type="button" class="header-btn" onclick={() => (organising = true)}>
+			<Rows size={20} aria-hidden="true" />
+			<span class="label">Organise</span>
+		</button>
+	{/if}
+{/snippet}
+
+<AppShell actions={galleryActions}>
 	{#if account}
 		{#if unavailable}
 			<p class="status" role="alert">We couldn’t load this gallery.</p>
@@ -112,6 +134,8 @@
 				onPageChange={(rkey) => (currentPageKey = rkey)}
 				reveal={directoryOpen ? null : reveal}
 				onRevealed={() => (reveal = null)}
+				{editing}
+				bind:organising
 			/>
 		{/if}
 	{:else if session.status !== 'loading'}
