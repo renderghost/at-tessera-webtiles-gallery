@@ -95,6 +95,9 @@ export function sortable(node: HTMLElement, initial: SortableOptions): ActionRet
 		const touch = e.pointerType !== 'mouse';
 		const waits = touch && !opts.handle;
 		press = { id, el, pointerId: e.pointerId, touch, x: e.clientX, y: e.clientY, lifted: !waits };
+		// Released off the list before a drag began (and so before capture): the list never hears it.
+		window.addEventListener('pointerup', onreleased);
+		window.addEventListener('pointercancel', onreleased);
 		if (waits) {
 			press.timer = setTimeout(() => {
 				if (!press) return;
@@ -104,8 +107,15 @@ export function sortable(node: HTMLElement, initial: SortableOptions): ActionRet
 		}
 	}
 
+	/** A press the list didn't see end. It runs after the list's own handler, which has already ended any it saw. */
+	function onreleased(e: PointerEvent) {
+		if (press && e.pointerId === press.pointerId) reset();
+	}
+
 	function onpointermove(e: PointerEvent) {
 		if (!press || e.pointerId !== press.pointerId) return;
+		// A mouse with no button down isn't pressing, whatever was missed.
+		if (e.pointerType === 'mouse' && e.buttons === 0) return reset();
 		const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y);
 		if (!press.lifted) {
 			// A finger that moves before the item lifts is scrolling, not dragging.
@@ -250,6 +260,8 @@ export function sortable(node: HTMLElement, initial: SortableOptions): ActionRet
 			window.removeEventListener('keydown', onkeydown, true);
 		}
 		const dragged = !!drag;
+		window.removeEventListener('pointerup', onreleased);
+		window.removeEventListener('pointercancel', onreleased);
 		node.classList.remove('sorting');
 		press = null;
 		drag = null;

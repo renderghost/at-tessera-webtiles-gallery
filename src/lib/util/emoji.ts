@@ -125,7 +125,9 @@ export function searchEmoji(items: EmojiItem[], query: string): EmojiItem[] {
 export function recents(): string[] {
 	try {
 		const value: unknown = JSON.parse(localStorage.getItem(RECENTS_KEY) ?? '[]');
-		return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && isSingleEmoji(v)).slice(0, MAX_RECENTS) : [];
+		if (!Array.isArray(value)) return [];
+		const valid = value.filter((v): v is string => typeof v === 'string' && isSingleEmoji(v));
+		return [...new Set(valid)].slice(0, MAX_RECENTS);
 	} catch {
 		return [];
 	}

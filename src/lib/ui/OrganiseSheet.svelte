@@ -2,14 +2,18 @@
 	import { onMount, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import ArrowBendUpRight from 'phosphor-svelte/lib/ArrowBendUpRight';
+	import ArrowDown from 'phosphor-svelte/lib/ArrowDown';
+	import ArrowUp from 'phosphor-svelte/lib/ArrowUp';
 	import CaretRight from 'phosphor-svelte/lib/CaretRight';
 	import DotsSixVertical from 'phosphor-svelte/lib/DotsSixVertical';
 	import Trash from 'phosphor-svelte/lib/Trash';
 	import X from 'phosphor-svelte/lib/X';
 	import type { Page, TileEntry } from '#lib/gallery/model.js';
+	import { MAX_TILES } from '#lib/gallery/schema.js';
 	import { announce } from '#lib/util/announce.svelte.js';
 	import { graphemes } from '#lib/util/graphemes.js';
 	import Announcer from './Announcer.svelte';
+	import ContextMenu, { type MenuItem } from './ContextMenu.svelte';
 	import EmojiPicker from './EmojiPicker.svelte';
 	import MovePageMenu from './MovePageMenu.svelte';
 	import NameField from './NameField.svelte';
@@ -137,7 +141,7 @@
 		const rkey = dropTarget(x, y, from.rkey);
 		const entry = from.tiles.find((t) => t.id === id);
 		const target = rkey ? pageOf(rkey) : undefined;
-		dropHere = target && entry ? { page: target.rkey, refused: target.tiles.some((t) => t.uri === entry.uri) } : null;
+		dropHere = target && entry ? { page: target.rkey, refused: target.tiles.length >= MAX_TILES || target.tiles.some((t) => t.uri === entry.uri) } : null;
 	}
 
 	function drop(from: Page, id: string, x: number, y: number): boolean {
@@ -147,6 +151,7 @@
 		const entry = from.tiles.find((t) => t.id === id);
 		if (!target || !entry) return false;
 		if (target.tiles.some((t) => t.uri === entry.uri)) announce(`${target.name} already has ${nameOf(entry)}`);
+		else if (target.tiles.length >= MAX_TILES) announce(`${target.name} is full: ${nameOf(entry)} stays where it is`);
 		else onMoveTileToPage(from.rkey, id, target.rkey);
 		return true;
 	}
@@ -162,6 +167,8 @@
 	}
 	let picking = $state<Anchor | null>(null);
 	let moving = $state<Anchor | null>(null);
+	// A handle chosen rather than dragged: its moves, for anyone who can't drag (WCAG 2.5.7).
+	let reordering = $state<Anchor | null>(null);
 
 	function anchorAt(el: HTMLElement, page: string, tile?: string, height = 428): Anchor {
 		const r = el.getBoundingClientRect();
@@ -180,6 +187,31 @@
 		moving = null;
 		if (restore && a?.opener.isConnected) a.opener.focus();
 	}
+	function closeReordering(restore: boolean) {
+		const a = reordering;
+		reordering = null;
+		if (restore && a?.opener.isConnected) a.opener.focus();
+	}
+
+	const reorderMenu = $derived.by<{ label: string; items: MenuItem[] } | null>(() => {
+		const a = reordering;
+		const page = a ? pageOf(a.page) : undefined;
+		if (!a || !page) return null;
+		// Captured now: an item runs once the menu has gone. Focus is back on the handle by then; keepFocus keeps it there.
+		const movePage = onMovePage;
+		const moveTile = onMoveTile;
+		const rkey = page.rkey;
+		const step = (at: number, count: number, move: (to: number) => void): MenuItem[] => [
+			{ label: 'Move up', icon: ArrowUp, disabled: at <= 0, note: at <= 0 ? 'Already first' : undefined, action: () => void keepFocus(() => move(at - 1)) },
+			{ label: 'Move down', icon: ArrowDown, disabled: at >= count - 1, note: at >= count - 1 ? 'Already last' : undefined, action: () => void keepFocus(() => move(at + 1)) }
+		];
+		if (!a.tile) return { label: `Move ${page.name}`, items: step(pages.indexOf(page), pages.length, (to) => movePage(rkey, to)) };
+		const tile = a.tile;
+		const entry = page.tiles.find((t) => t.id === tile);
+		if (!entry) return null;
+		return { label: `Move ${nameOf(entry)}`, items: step(page.tiles.indexOf(entry), page.tiles.length, (to) => moveTile(rkey, tile, to)) };
+	});
+
 	/** Bound now: the menu's item runs after the menu, and `moving`, have gone. */
 	const moveHere = (from: string, tile: string) => (to: string) => onMoveTileToPage(from, tile, to);
 
@@ -210,7 +242,7 @@
 		<h2 id="{id}-title">Organise</h2>
 		<button bind:this={done} type="button" class="done" onclick={close}>Done</button>
 	</header>
-	<p class="hint" id="{id}-hint">Drag a handle<span class="keys">, or press ⌥↑ and ⌥↓,</span> to move a page or a tile.</p>
+	<p class="hint" id="{id}-hint">Drag a handle to move a page or a tile, or choose it for Move up and Move down<span class="keys"> (⌥↑ and ⌥↓ work too)</span>.</p>
 
 	<ul
 		class="pages"
@@ -236,7 +268,16 @@
 				<!-- The row hears ⌥↑/⌥↓ from whichever of its controls has focus. -->
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 				<div class="row" role="group" aria-label={page.name} onkeydown={(e) => pageKeys(e, rkey, pi)}>
-					<span class="handle page-handle" aria-hidden="true" title="Drag to reorder"><DotsSixVertical size={18} weight="bold" /></span>
+					<button
+						type="button"
+						class="handle page-handle"
+						aria-label="Reorder {page.name}"
+						aria-haspopup="menu"
+						title="Drag to reorder, or choose to move up or down"
+						onclick={(e) => (reordering = anchorAt(e.currentTarget, rkey, undefined, 120))}
+					>
+						<DotsSixVertical size={18} weight="bold" aria-hidden="true" />
+					</button>
 					<button
 						bind:this={disclosures[rkey]}
 						type="button"
@@ -289,7 +330,16 @@
 							<li data-sort-id={tile} data-tile-row={tile}>
 								<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 								<div class="row tile" role="group" aria-label={name} onkeydown={(e) => tileKeys(e, page, entry, ti)}>
-									<span class="handle tile-handle" aria-hidden="true" title="Drag to reorder, or onto another page"><DotsSixVertical size={18} weight="bold" /></span>
+									<button
+										type="button"
+										class="handle tile-handle"
+										aria-label="Reorder {name}"
+										aria-haspopup="menu"
+										title="Drag to reorder or onto another page, or choose to move up or down"
+										onclick={(e) => (reordering = anchorAt(e.currentTarget, rkey, tile, 120))}
+									>
+										<DotsSixVertical size={18} weight="bold" aria-hidden="true" />
+									</button>
 									<button
 										bind:this={emojiButtons[tile]}
 										type="button"
@@ -334,6 +384,9 @@
 	<Announcer scoped />
 
 	<!-- Inside the dialog: anything outside a modal dialog sits beneath it. -->
+	{#if reordering && reorderMenu}
+		<ContextMenu items={reorderMenu.items} label={reorderMenu.label} x={reordering.x} y={reordering.y} onClose={closeReordering} />
+	{/if}
 	{#if moving?.tile}
 		{@const anchor = moving}
 		{@const tile = anchor.tile!}
@@ -489,9 +542,16 @@
 		flex: none;
 		width: 28px;
 		height: 40px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-control);
+		background: transparent;
 		color: var(--muted);
 		cursor: grab;
 		touch-action: none;
+	}
+	.handle:hover {
+		color: var(--ink);
 	}
 	.disclose {
 		display: inline-flex;

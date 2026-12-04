@@ -91,7 +91,7 @@ export const setTileEmoji =
 		return withTile(g, pageRkey, entryId, (t) => setOptional(t, 'emoji', emoji));
 	};
 
-/** Moves an entry to the end of another page; blocked (returns `g`) when the target already has the tile. */
+/** Moves an entry to the end of another page; blocked (returns `g`) when the target already has the tile or is full. */
 export const moveTileToPage =
 	(fromRkey: string, entryId: string, toRkey: string): GalleryOp =>
 	(g) => {
@@ -99,7 +99,7 @@ export const moveTileToPage =
 		const from = pageOf(g, fromRkey);
 		const to = pageOf(g, toRkey);
 		const entry = from?.tiles.find((t) => t.id === entryId);
-		if (!from || !to || !entry || to.tiles.some((t) => t.uri === entry.uri)) return g;
+		if (!from || !to || !entry || to.tiles.length >= MAX_TILES || to.tiles.some((t) => t.uri === entry.uri)) return g;
 		return addTile(toRkey, entry)(removeTile(fromRkey, entryId)(g));
 	};
 
@@ -107,7 +107,12 @@ export const addPage =
 	(page: Page, atIndex?: number): GalleryOp =>
 	(g) => {
 		if (pageOf(g, page.rkey)) return g;
-		const pages = g.pages.slice();
+		// A draft (the first-run Home) is kept once there's another page beside it: it's part of the gallery now.
+		const pages = g.pages.map((p) => {
+			if (!p.draft) return p;
+			const { draft: _draft, ...kept } = p;
+			return kept;
+		});
 		pages.splice(atIndex === undefined ? pages.length : clamp(atIndex, 0, pages.length), 0, page);
 		return { ...g, pages };
 	};

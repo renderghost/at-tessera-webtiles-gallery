@@ -64,5 +64,8 @@ describe('recents', () => {
 		expect(recents()).toEqual([]);
 		localStorage.setItem(RECENTS_KEY, JSON.stringify([1, '🎮', 'not an emoji']));
 		expect(recents()).toEqual(['🎮']);
+		// Written twice by another tab or an older version: the picker keys its cells by emoji.
+		localStorage.setItem(RECENTS_KEY, JSON.stringify(['🎮', '🎲', '🎮']));
+		expect(recents()).toEqual(['🎮', '🎲']);
 	});
 });

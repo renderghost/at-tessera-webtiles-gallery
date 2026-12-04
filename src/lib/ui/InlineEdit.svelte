@@ -37,6 +37,8 @@
 	}
 
 	function onkeydown(e: KeyboardEvent) {
+		// Enter and Escape mid-composition belong to the input method (confirming or cancelling a conversion).
+		if (e.isComposing || e.keyCode === 229) return;
 		if (e.key === 'Enter') finish(true, true);
 		else if (e.key === 'Escape') finish(false, true);
 		else return;

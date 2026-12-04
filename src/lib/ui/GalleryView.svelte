@@ -13,6 +13,8 @@
 	import { catalogueSettled, sharedCatalogue } from '#lib/directory/shared.js';
 	import { homePage } from '#lib/gallery/model.js';
 	import ArrowBendUpRight from 'phosphor-svelte/lib/ArrowBendUpRight';
+	import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
+	import ArrowRight from 'phosphor-svelte/lib/ArrowRight';
 	import ArrowCounterClockwise from 'phosphor-svelte/lib/ArrowCounterClockwise';
 	import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
 	import Smiley from 'phosphor-svelte/lib/Smiley';
@@ -31,6 +33,7 @@
 	} from '#lib/gallery/ops.js';
 	import type { TileEntry } from '#lib/gallery/model.js';
 	import type { GalleryOp } from '#lib/gallery/ops.js';
+	import { MAX_TILES } from '#lib/gallery/schema.js';
 	import type { GalleryStore } from '#lib/gallery/store.svelte.js';
 	import type { StageController, StageItem } from '#lib/tiles/stage-controller.svelte.js';
 	import { announce } from '#lib/util/announce.svelte.js';
@@ -307,10 +310,21 @@
 		const item = itemOf(anchor?.key);
 		if (!anchor || !item) return [];
 		const entry = entryOf(item.key);
+		// Moves without dragging (WCAG 2.5.7). Focus is back on the opener when one runs; keepFocus keeps it there.
+		const at = page ? page.tiles.findIndex((t) => t.id === item.key) : -1;
+		const last = (page?.tiles.length ?? 0) - 1;
+		const moves: MenuItem[] =
+			at >= 0 && last > 0
+				? [
+						{ label: 'Move left', icon: ArrowLeft, disabled: at === 0, note: at === 0 ? 'Already first' : undefined, action: () => void keepFocus(() => moveTileTo(item.key, at - 1)) },
+						{ label: 'Move right', icon: ArrowRight, disabled: at === last, note: at === last ? 'Already last' : undefined, action: () => void keepFocus(() => moveTileTo(item.key, at + 1)) }
+					]
+				: [];
 		return [
 			{ label: 'Rename', icon: PencilSimple, action: () => (tileRenaming = item.key) },
 			...(entry?.label ? [{ label: 'Reset name', icon: ArrowCounterClockwise, action: () => void renameTileTo(item.key, undefined) }] : []),
 			{ label: 'Emoji', icon: Smiley, action: () => (tilePicking = belowOrAbove(anchor)) },
+			...moves,
 			...(pages.length > 1 ? [{ label: 'Move to page…', icon: ArrowBendUpRight, action: () => (moving = anchor) }] : []),
 			{ label: 'Remove from page', icon: Trash, danger: true, action: () => void removeEntry(page!.rkey, item.key) }
 		];
@@ -385,6 +399,8 @@
 		const to = pages.find((p) => p.rkey === toRkey);
 		if (!to) return;
 		const name = nameOfKey(key, fromRkey);
+		// Refused, not half-done: the tile stays where it was.
+		if (to.tiles.length >= MAX_TILES) return announce(`${to.name} is full: ${name} stays where it is`);
 		await applyAndSay(moveTileToPage(fromRkey, key, toRkey), `Moved ${name} to ${to.name}`);
 	}
 

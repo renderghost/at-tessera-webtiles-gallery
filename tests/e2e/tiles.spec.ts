@@ -109,7 +109,7 @@ test('rename tile shows label in tab but record unchanged', async ({ page, net }
 	await expect.poll(() => pageTiles(net, HOME)[0].label).toBeUndefined();
 });
 
-test('tile menu offers Rename, Emoji, Move to page…, Remove from page; emoji shows in the tab', async ({ page, net }, info) => {
+test('tile menu offers Rename, Emoji, moves, Move to page…, Remove from page; emoji shows in the tab', async ({ page, net }, info) => {
 	desktopOnly(info.project.name);
 	await open(page, net, [
 		{ rkey: HOME, name: 'Home', tiles: [COUNTER, PLAIN] },
@@ -117,7 +117,7 @@ test('tile menu offers Rename, Emoji, Move to page…, Remove from page; emoji s
 	]);
 	await tab(page, 'Counter').click({ button: 'right' });
 	const menu = page.getByRole('menu', { name: 'Counter tile' });
-	await expect(menu.getByRole('menuitem')).toHaveText(['Rename', 'Emoji', 'Move to page…', 'Remove from page']);
+	await expect(menu.getByRole('menuitem')).toHaveText(['Rename', 'Emoji', /Move left\s*Already first/, 'Move right', 'Move to page…', 'Remove from page']);
 	await menu.getByRole('menuitem', { name: 'Emoji' }).click();
 	const picker = page.getByRole('dialog', { name: 'Choose an emoji for Counter' });
 	await picker.getByRole('searchbox', { name: 'Search emoji' }).fill('abacus');

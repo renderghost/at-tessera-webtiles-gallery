@@ -96,7 +96,7 @@
 	oncontextmenu={(e) => e.preventDefault()}
 >
 	<div bind:this={menu} class="menu" class:placed role="menu" aria-label={label} tabindex="-1" style:left="{left}px" style:top="{top}px" {onkeydown}>
-		{#each items as item, i (item.label)}
+		{#each items as item, i (i)}
 			<button
 				bind:this={buttons[i]}
 				type="button"

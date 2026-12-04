@@ -173,10 +173,24 @@ describe('ops', () => {
 		expect(moveTileToPage('p1', 'a', 'p1')(g)).toBe(g);
 	});
 
+	it('moveTileToPage is blocked when the target is full, keeping the tile where it was', () => {
+		const g = fixture();
+		const full = { ...g, pages: g.pages.map((p) => (p.rkey === 'p3' ? { ...p, tiles: Array.from({ length: MAX_TILES }, (_, i) => entry(`f${i}`)) } : p)) };
+		expect(moveTileToPage('p1', 'b', 'p3')(full)).toBe(full);
+	});
+
 	it('addPage inserts at the end or at an index', () => {
 		const p = page('p9', 'New', [], undefined);
 		expect(addPage(p)(fixture()).pages.map((x) => x.rkey)).toEqual(['p1', 'p2', 'p3', 'p9']);
 		expect(addPage(p, 1)(fixture()).pages.map((x) => x.rkey)).toEqual(['p1', 'p9', 'p2', 'p3']);
+	});
+
+	it('addPage makes a draft page real: the gallery now has more than one page to keep', () => {
+		const g = addPage(page('p9', 'New', [], undefined))(emptyGallery(DID, 'home1', T1));
+		expect(g.pages.map((p) => [p.rkey, p.draft ?? false])).toEqual([
+			['home1', false],
+			['p9', false]
+		]);
 	});
 
 	it('renamePage renames, truncating to 64 graphemes and ignoring blanks', () => {

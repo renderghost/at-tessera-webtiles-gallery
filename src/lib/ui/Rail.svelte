@@ -1,4 +1,9 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import ArrowDown from 'phosphor-svelte/lib/ArrowDown';
+	import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
+	import ArrowRight from 'phosphor-svelte/lib/ArrowRight';
+	import ArrowUp from 'phosphor-svelte/lib/ArrowUp';
 	import DotsSixVertical from 'phosphor-svelte/lib/DotsSixVertical';
 	import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
 	import Plus from 'phosphor-svelte/lib/Plus';
@@ -58,15 +63,34 @@
 		// Captured now: the menu closes (and menuPage clears) before an item's action runs.
 		const rkey = menuPage?.rkey;
 		if (!rkey) return [];
+		// Moves without dragging (WCAG 2.5.7), named for the way the pages run.
+		const move = onMovePage;
+		const at = pages.findIndex((p) => p.rkey === rkey);
+		const last = pages.length - 1;
+		const moves: MenuItem[] =
+			move && last > 0
+				? [
+						{ label: horizontal ? 'Move left' : 'Move up', icon: horizontal ? ArrowLeft : ArrowUp, disabled: at === 0, note: at === 0 ? 'Already first' : undefined, action: () => void moveKeepingFocus(rkey, () => move(rkey, at - 1)) },
+						{ label: horizontal ? 'Move right' : 'Move down', icon: horizontal ? ArrowRight : ArrowDown, disabled: at === last, note: at === last ? 'Already last' : undefined, action: () => void moveKeepingFocus(rkey, () => move(rkey, at + 1)) }
+					]
+				: [];
 		return [
 			{ label: 'Rename', icon: PencilSimple, action: () => startRename(rkey) },
 			...(onEmoji ? [{ label: 'Emoji', icon: Smiley, action: () => startEmoji(rkey) }] : []),
+			...moves,
 			...(onDelete ? [{ label: 'Delete page', icon: Trash, danger: true, action: () => onDelete(rkey) }] : [])
 		];
 	});
 
 	/** Where the inline name field sits: beside the rail item, or above the bottom-bar item. */
 	let editAt = $state<{ left: number; top?: number; bottom?: number } | null>(null);
+
+	/** A moved page's button is re-inserted, which drops focus: it goes back. */
+	async function moveKeepingFocus(rkey: string, run: () => void) {
+		run();
+		await tick();
+		buttons[rkey]?.focus();
+	}
 
 	function startRename(rkey: string) {
 		if (!editable || !onRename) return;

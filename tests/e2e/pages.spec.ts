@@ -79,7 +79,8 @@ test('delete page confirms with tile count', async ({ page, net }) => {
 	await pageButton(page, 'Games').click();
 	await pageButton(page, 'Games').click({ button: 'right' });
 	const menu = page.getByRole('menu');
-	await expect(menu.getByRole('menuitem')).toHaveText(['Rename', 'Emoji', 'Delete page']);
+	// Up and down on the side rail, left and right on the phone's bottom bar; Games is last.
+	await expect(menu.getByRole('menuitem')).toHaveText(['Rename', 'Emoji', /Move (up|left)/, /Move (down|right)\s*Already last/, 'Delete page']);
 	await menu.getByRole('menuitem', { name: 'Delete page' }).click();
 	const confirm = page.getByRole('dialog', { name: 'Delete ‘Games’ and its 2 tiles?' });
 	await expect(confirm).toBeVisible();
