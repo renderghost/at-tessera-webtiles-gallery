@@ -7,7 +7,9 @@
 	import { askBeforeOpening } from '#lib/tiles/link-prompt.js';
 	import { boxFor, layoutStrip, safeZone, type SlotLayout } from '#lib/tiles/geometry.js';
 	import { browserSupported, type SlotAction, type SlotState } from '#lib/tiles/runtime.js';
-	import { aspectOf, frameRequest, frameScale } from '#lib/tiles/sizing.js';
+	import { aspectOf, fitTile, frameRequest, roomFor, stageZoom } from '#lib/tiles/sizing.js';
+	import { safeColour } from '#lib/tiles/preview.js';
+	import { scrollbarWidth } from '#lib/util/scrollbar.js';
 	import { SeenStore } from '#lib/tiles/seen.js';
 	import { connection } from '#lib/util/connection.svelte.js';
 	import { StageController, type StageItem, type StageTile } from '#lib/tiles/stage-controller.svelte.js';
@@ -83,21 +85,28 @@
 	const zone = $derived(safeZone({ width: Math.max(width, 1), height: Math.max(height, 1) }, { top: 0, right: 0, bottom: 0, left: 0 }));
 	const fallbackAspect = $derived(zone.width / zone.height);
 
+	/** One zoom for every tile on this stage (§6.1). */
+	const zoom = $derived(stageZoom(zone));
+
 	const sizingOf = (item: StageItem) => item.sizing ?? stage.sizings[item.uri];
 	const nameOf = (item: StageItem) => stage.nameOf(item);
 	/** The shape to offer a tile: declared, else from screenshots, else the safe zone's. */
 	const requestAspect = (item: StageItem) =>
 		aspectOf({ sizing: sizingOf(item), screenshots: item.preview?.screenshots }, fallbackAspect);
-	const aspectFor = (item: StageItem) =>
-		aspectOf(
-			{ sizing: sizingOf(item), screenshots: item.preview?.screenshots, settled: stage.frameSizes[item.key] },
-			fallbackAspect
-		);
+	/** What a tile is offered, in its own pixels: its full-height box at the zoom, within its limits (§6.3). */
+	const offer = (item: StageItem) => frameRequest(roomFor(requestAspect(item), zone, zoom), sizingOf(item));
+	/** The colour above and below a fixed-size tile shorter than its box, checked. */
+	const bandColour = (item: StageItem) =>
+		safeColour(item.preview?.backgroundColor) ??
+		safeColour(stage.backgrounds[item.uri]) ??
+		safeColour(item.preview?.themeColor) ??
+		'var(--surface-raised)';
 
-	const boxes = $derived([
-		...stage.items.map((it) => boxFor(aspectFor(it), zone)),
-		...(stage.trailing ? [boxFor(PLUS_ASPECT, zone)] : [])
-	]);
+	// Each tile's frame (as settled, else as offered) drawn at the zoom, in a full-height box.
+	const fits = $derived(
+		stage.items.map((it) => fitTile(stage.frameSizes[it.key] ?? offer(it).want, zone, zoom, scrollbarWidth()))
+	);
+	const boxes = $derived([...fits.map((f) => f.box), ...(stage.trailing ? [boxFor(PLUS_ASPECT, zone)] : [])]);
 	const layout = $derived(layoutStrip(boxes, stage.position, zone));
 	const count = $derived(stage.count);
 
@@ -178,21 +187,25 @@
 		for (const key of host.keys()) {
 			const slot = slotFor(key, lay);
 			const item = slot ? stage.items[slot.index] : undefined;
-			if (!slot || !item) {
-				host.place(key, { x: -10000, y: -10000, width: 1, height: 1, scale: 1, frameWidth: 1, frameHeight: 1, visible: false, interactive: false, dim: true });
+			const fit = slot ? fits[slot.index] : undefined;
+			if (!slot || !item || !fit) {
+				// On another page: out of sight, at the size it had, so it keeps its layout and scroll.
+				host.hide(key);
 				continue;
 			}
-			const shown = { width: slot.width * slot.scale, height: slot.height * slot.scale };
-			const frame = stage.frameSizes[key] ?? frameRequest({ width: slot.width, height: slot.height }, sizingOf(item)).want;
 			const state = stage.stateOf(key);
 			host.place(key, {
 				x: slot.x,
 				y: slot.y,
-				width: shown.width,
-				height: shown.height,
-				scale: frameScale(shown, frame),
-				frameWidth: frame.width,
-				frameHeight: frame.height,
+				width: slot.width * slot.scale,
+				height: slot.height * slot.scale,
+				scale: fit.scale * slot.scale,
+				frameWidth: fit.frame.width,
+				frameHeight: fit.frame.height,
+				viewWidth: fit.view.width,
+				viewHeight: fit.view.height,
+				scrolls: fit.scrolls,
+				background: bandColour(item),
 				visible: state.kind === 'live' && slot.distance < FRAME_DISTANCE,
 				interactive: atRest && slot.index === stage.index,
 				dim: slot.distance > 0.5
@@ -205,7 +218,7 @@
 		void zone;
 		untrack(() => {
 			for (const { item, control } of sizeControls.values()) {
-				const req = frameRequest(boxFor(requestAspect(item), zone), sizingOf(item));
+				const req = offer(item);
 				control.setLimits(req.limits);
 				control.request(req.want);
 			}
@@ -215,7 +228,7 @@
 	function attach(tile: StageTile, frame: HTMLIFrameElement, item: StageItem) {
 		const t = tile as unknown as Tile;
 		const key = item.key;
-		const req = frameRequest(boxFor(requestAspect(item), zone), sizingOf(item));
+		const req = offer(item);
 		const control = tileSize(t, frame, {
 			width: 'tile',
 			limits: req.limits,
@@ -312,6 +325,8 @@
 
 	function onpointerdown(e: PointerEvent) {
 		if (pointer !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
+		// The running tile's window, bands and scroll bar included, is the tile's: it starts no drag.
+		if ((e.target as Element | null)?.closest?.('.frame-wrap:not([inert])')) return;
 		pointer = e.pointerId;
 		stage.dragStart(e.clientX, e.clientY, e.timeStamp);
 	}
@@ -433,11 +448,14 @@
 					data-state={item ? stage.stateOf(item.key).kind : undefined}
 				>
 					{#if item}
+						{@const fit = fits[l.index]}
 						<SlotPreview
 							{item}
 							name={nameOf(item)}
 							status={offered(stage.stateOf(item.key))}
-							aspect={l.width / l.height}
+							aspect={fit.frame.width / fit.frame.height}
+							fill={Math.min(1, fit.frame.height / fit.view.height)}
+							background={bandColour(item)}
 							onAction={(action) => act(item, action)}
 						/>
 					{:else}

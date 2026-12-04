@@ -217,12 +217,16 @@ Barry's words: "Neighbours are drawn at 90% of the current tile's height, keepin
 
 What remains is the safe zone, **W** wide and **H** tall.
 
-**Box rule.** For a tile with aspect ratio `a = w / h` (from §6.3):
-- The **current** tile's box is `(H·a, H)`. If `H·a > W` (ultra-wide), it is `(W, W/a)` instead.
-- Ultra-tall tiles fit automatically: they are full height and narrow.
-- So the current tile's height is always **H**, except for ultra-wide tiles, which are capped by the width.
+**Stage zoom.** Every tile on a screen is drawn at one zoom, **z = H ÷ 800**, kept between 1 and 1.5. On a stage about 800 px tall, tiles show at the size their authors designed them for; taller stages zoom every tile up together. Text and controls are then the same size from tile to tile. **(Barry's call, 4 Dec: consistency between tiles. Replaces per-tile scaling, which drew a small fixed tile at 2.3× and a tall one at 0.6×.)** **Held at 1 for now:** the tile loader measures a frame as drawn, zoom included, so above 1 it takes every settle for a resize, guards the tile against clicks and tells it its size on screen (found in review, 4 Dec). The cap goes back to 1.5 once the loader measures the frame's own size.
 
-**Neighbours.** Each neighbour is drawn at **0.9 × its own box**. For ordinary tiles that means 0.9 × H tall, in its own proportions. Neighbours are slightly dimmed.
+**Box rule.** Every tile's box is **H** tall, whatever its shape: only widths differ. The width is the tile's own width at the zoom (§6.3), at most **W**. A tile is drawn below the zoom only when it is wider than W at the zoom; it is then scaled to fit W.
+
+**Inside the box:**
+- A tile that can resize fills its box at the zoom.
+- A fixed-size tile shorter than the box sits centred in it, between bands of its own background colour.
+- A tile taller than the box scrolls inside it, at the zoom. Tessera does the scrolling, because such a tile fixes its own height and must not be squashed below it.
+
+**Neighbours.** Each neighbour is drawn at **0.9 × its own box**: 0.9 × H tall, at its own width. Neighbours are slightly dimmed.
 
 **Alignment and spacing.**
 - Every tile is vertically centred on the **same horizontal centre line**.
@@ -263,21 +267,20 @@ What remains is the safe zone, **W** wide and **H** tall.
 
 ### 6.3 Fitting a tile (decided: size protocol, then scale to the box)
 
-**Where a tile's aspect ratio comes from,** in order of preference: **(my call)**
-1. The size it settled at through the size protocol, once it is running.
-2. The manifest's `sizing.width` and `sizing.height`.
-3. The `sizes` of its first screenshot.
-4. Otherwise, the safe zone's own aspect ratio (W:H). Tiles that declare no shape fill the safe zone and reflow.
+**Where a tile's aspect ratio comes from,** in order of preference, for the width a tile that can resize is offered: **(my call)**
+1. The manifest's `sizing.width` and `sizing.height`.
+2. The `sizes` of its first screenshot.
+3. Otherwise, the safe zone's own aspect ratio (W:H). Tiles that declare no shape fill the safe zone and reflow.
 
 **Size protocol:**
 - Use `tileSize(tile, frame, { width: 'tile', limits, apply })` from `@dasl/tile-loader/size`. Tessera supplies `apply` and sizes the box itself.
-- Offer the tile its box size (§6.1), clamped to the tile's declared min/max range. Never offer less than the declared minimum. The loader lets the context's limits win, and a tile must not be squashed below its minimum.
-- Tiles with a range therefore usually reflow to fill their box exactly, at scale 1.
-- If a running tile's settled size changes its aspect ratio, its box (and the neighbours' positions) animate to the new layout. The height stays H.
+- Offer the tile its box in its own pixels, `(min(H·a, W) ÷ z, H ÷ z)`, clamped to the tile's declared min/max range. Fixed dimensions stay as declared. Never offer less than the declared minimum. The loader lets the context's limits win, and a tile must not be squashed below its minimum.
+- Tiles with a range therefore usually reflow to fill their box exactly, at the zoom.
+- If a running tile settles at another width, its box (and the neighbours' positions) animate to the new layout. The height stays H.
 
 **Scaling:**
-- The frame is scaled uniformly with a CSS transform so that it fills its box: `scale = boxH / h`.
-- **Scaling up is allowed**, so small fixed-size tiles grow to height H. Browsers redraw HTML and text sharply at any scale; bitmaps inside a tile may soften. (This replaces the earlier "never scale above 1".)
+- The frame is scaled uniformly with a CSS transform by the stage zoom: `scale = min(z, W ÷ w)` for a frame `w` wide.
+- Browsers redraw HTML and text sharply at any scale; bitmaps inside a tile may soften a little at zooms above 1.
 
 **Content-height tiles.** Tiles with `fit: "height"` take their aspect ratio from their declared width and height, not from their content height. The frame is capped at the box height and the content scrolls inside, so a long article never shrinks to an unreadable sliver.
 
@@ -291,7 +294,7 @@ What remains is the safe zone, **W** wide and **H** tall.
   - Reordering tiles or pages never closes a frame.
 - **Slots that aren't current:**
   - A neighbour slot with a live frame shows that frame at 0.9 scale, under a transparent shield, so taps go to Tessera and not the tile.
-  - Other slots show a **static preview**: the first screenshot with the closest aspect ratio, otherwise an icon card on the tile's `background_color`/`theme_color` with its name.
+  - Other slots show a **static preview**: the first screenshot with the closest aspect ratio, drawn where the running tile will be (between the same bands), otherwise an icon card on the tile's `background_color`/`theme_color` with its name.
 - **Starting a tile:** a tile starts when it settles in the centre. The preview stays up until the loader's `load` event, then cross-fades to the frame.
 - **Error states,** shown in the slot with a recovery action:
   - `timeout`: retry

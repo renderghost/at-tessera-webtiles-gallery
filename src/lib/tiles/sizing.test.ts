@@ -1,18 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { aspectOf, frameRequest, frameScale } from './sizing';
+import { aspectOf, fitTile, frameRequest, roomFor, stageZoom } from './sizing';
 
 describe('aspectOf', () => {
-	it('prefers the settled size, then declared sizing, then a screenshot, then the fallback', () => {
+	it('prefers declared sizing, then a screenshot, then the fallback', () => {
 		const sizing = { width: 400, height: 300 };
 		const screenshots = [{ width: 1600 }, { width: 1200, height: 675 }];
-		expect(aspectOf({ sizing, screenshots, settled: { width: 500, height: 500 } }, 2)).toBe(1);
 		expect(aspectOf({ sizing, screenshots }, 2)).toBeCloseTo(4 / 3);
 		expect(aspectOf({ screenshots }, 2)).toBeCloseTo(16 / 9);
 		expect(aspectOf({}, 2)).toBe(2);
-	});
-
-	it('ignores the settled size for content-height tiles', () => {
-		expect(aspectOf({ sizing: { width: 600, height: 800, fit: 'height' }, settled: { width: 600, height: 4000 } }, 1)).toBe(0.75);
 	});
 
 	it('sanitises nonsense: zero, negative, NaN and extreme declared sizes', () => {
@@ -21,7 +16,7 @@ describe('aspectOf', () => {
 		expect(aspectOf({ sizing: { width: NaN, height: 300 } }, 1.5)).toBe(1.5);
 		expect(aspectOf({ sizing: { width: 3000, height: 100 } }, 1.5)).toBe(20);
 		expect(aspectOf({ sizing: { width: 100, height: 3000 } }, 1.5)).toBe(1 / 20);
-		expect(aspectOf({ settled: { width: 0, height: 0 } }, 1.5)).toBe(1.5);
+		expect(aspectOf({ screenshots: [{ width: 0, height: 0 }] }, 1.5)).toBe(1.5);
 	});
 });
 
@@ -58,13 +53,92 @@ describe('frameRequest', () => {
 	});
 });
 
-describe('frameScale', () => {
-	it('scales a frame up or down to fill its box', () => {
-		expect(frameScale({ width: 720, height: 720 }, { width: 360, height: 360 })).toBe(2);
-		expect(frameScale({ width: 400, height: 300 }, { width: 800, height: 600 })).toBe(0.5);
+describe('stageZoom', () => {
+	// The tile loader measures a frame as drawn, zoom included, so above 1 it mistakes every settle for a
+	// resize, guards the tile against clicks and tells it its size on screen. Until it measures the frame's
+	// own size, every stage draws at 1.
+	it('stays at 1 on every stage while the tile loader measures frames as drawn', () => {
+		expect(stageZoom({ width: 1000, height: 600 })).toBe(1);
+		expect(stageZoom({ width: 1600, height: 920 })).toBe(1);
+		expect(stageZoom({ width: 2400, height: 1400 })).toBe(1);
+		expect(stageZoom({ width: 100, height: NaN })).toBe(1);
 	});
-	it('never returns less than 0.05 or a non-finite value', () => {
-		expect(frameScale({ width: 10, height: 10 }, { width: 10000, height: 10000 })).toBe(0.05);
-		expect(frameScale({ width: 100, height: 100 }, { width: 0, height: 0 })).toBe(1);
+});
+
+describe('roomFor', () => {
+	it('offers a tile that can resize its box in its own pixels at the zoom', () => {
+		const zone = { width: 1600, height: 920 };
+		const room = roomFor(16 / 9, zone, 1.15);
+		expect(room.width).toBeCloseTo(Math.min(920 * (16 / 9), 1600) / 1.15, 5);
+		expect(room.height).toBeCloseTo(800, 5);
+		expect(roomFor(4, zone, 1.15).width).toBeCloseTo(1600 / 1.15, 5);
+	});
+});
+
+describe('fitTile', () => {
+	const zone = { width: 1600, height: 920 };
+	const z = 1.15;
+
+	it('fills its box exactly when the tile took the room it was offered', () => {
+		const room = roomFor(16 / 9, zone, z);
+		const fit = fitTile(room, zone, z);
+		expect(fit.scale).toBeCloseTo(z, 5);
+		expect(fit.box.width).toBeCloseTo(room.width * z, 5);
+		expect(fit.box.height).toBe(920);
+		expect(fit.scrolls).toBe(false);
+	});
+
+	it('draws a small fixed tile at the zoom, centred in a full-height box', () => {
+		const fit = fitTile({ width: 560, height: 400 }, zone, z);
+		expect(fit.scale).toBeCloseTo(1.15, 5);
+		expect(fit.box.width).toBeCloseTo(644, 5);
+		expect(fit.box.height).toBe(920);
+		expect(fit.view.width).toBe(560);
+		expect(fit.view.height).toBeCloseTo(800, 5);
+		expect(fit.frame).toEqual({ width: 560, height: 400 });
+		expect(fit.scrolls).toBe(false);
+	});
+
+	it('draws a tall fixed tile at the zoom, and it scrolls', () => {
+		const fit = fitTile({ width: 400, height: 1336 }, zone, z);
+		expect(fit.scale).toBeCloseTo(1.15, 5);
+		expect(fit.box.width).toBeCloseTo(460, 5);
+		expect(fit.box.height).toBe(920);
+		expect(fit.view.height).toBeCloseTo(800, 5);
+		expect(fit.scrolls).toBe(true);
+	});
+
+	it('scales a tile wider than the stage at the zoom to fit the width', () => {
+		const wide = fitTile({ width: 1600, height: 400 }, { width: 1200, height: 920 }, z);
+		expect(wide.scale).toBeCloseTo(0.75, 5);
+		expect(wide.box.width).toBeCloseTo(1200, 5);
+		expect(wide.box.height).toBe(920);
+		expect(wide.scrolls).toBe(false);
+		expect(fitTile({ width: 560, height: 400 }, { width: 350, height: 600 }, 1).scale).toBeCloseTo(0.625, 5);
+	});
+
+	it('widens a scrolling tile’s window by the scroll bar, so the bar sits beside the tile', () => {
+		const fit = fitTile({ width: 400, height: 1336 }, { width: 1600, height: 920 }, 1.15, 15);
+		expect(fit.scrolls).toBe(true);
+		expect(fit.view.width).toBe(415);
+		expect(fit.frame.width).toBe(400);
+		expect(fit.box.width).toBeCloseTo(415 * 1.15);
+		// No scroll, no bar.
+		expect(fitTile({ width: 560, height: 400 }, { width: 1600, height: 920 }, 1.15, 15).view.width).toBe(560);
+	});
+
+	it('fits a scrolling tile and its scroll bar to a narrow stage', () => {
+		const fit = fitTile({ width: 400, height: 1336 }, { width: 350, height: 600 }, 1, 15);
+		expect(fit.box.width).toBeCloseTo(350);
+		expect(fit.scale).toBeCloseTo(350 / 415);
+	});
+
+	it('falls back to the zone for a frame that makes no sense', () => {
+		for (const frame of [{ width: 0, height: 400 }, { width: NaN, height: 400 }, { width: 400, height: -1 }]) {
+			const fit = fitTile(frame, zone, z);
+			expect(fit.scale).toBe(1);
+			expect(fit.box).toEqual(zone);
+			expect(fit.scrolls).toBe(false);
+		}
 	});
 });

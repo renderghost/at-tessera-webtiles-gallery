@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { ALICE, BOB, type MockAtNetwork } from './support/network';
 import { useTestSession } from './support/test-session';
-import { COUNTER, LINKER, PLAIN, WIDE, publishTile, seedGallery, serveDirectory, tileFrame, tileUri } from './support/tiles';
+import { COUNTER, LINKER, PLAIN, TALL, WIDE, publishTile, seedGallery, serveDirectory, tileFrame, tileUri } from './support/tiles';
 
 const HOME = '3home00000001';
 const GAMES = '3games0000001';
@@ -169,6 +169,30 @@ test('preview runs the tile in the sheet and closes on dismiss', async ({ page, 
 	await expect(preview).toBeHidden();
 	await expect(page.locator('iframe')).toHaveCount(0);
 	await expect(sheet(page)).toBeVisible();
+});
+
+test('a preview draws a tall tile at the stage’s zoom, scrolling inside a full-height space', async ({ page, net }) => {
+	await publishTile(net, BOB, TALL);
+	serveDirectory(net, [{ actor: BOB, tile: TALL, categories: ['art'], likeCount: 0, createdAt: '2026-11-03T00:00:00.000Z' }]);
+	await page.goto('/directory');
+	await card(page, 'Tall Fixed').getByRole('button', { name: 'Preview' }).click();
+	const preview = page.getByRole('dialog', { name: 'Preview: Tall Fixed' });
+	const frame = await tileFrame(page, '#top');
+	await expect(frame.locator('#top')).toBeVisible();
+	const space = (await preview.locator('.tile').boundingBox())!;
+	const viewport = (await preview.locator('.viewport').boundingBox())!;
+	const shown = (await preview.locator('iframe').boundingBox())!;
+	const zoom = Math.min(1.5, Math.max(1, space.height / 800));
+	expect(shown.width / 400).toBeCloseTo(Math.min(zoom, space.width / 400), 2);
+	expect(space.height).toBeGreaterThan(viewport.height - 40);
+	const window = preview.locator('.window');
+	expect(await window.evaluate((w) => w.scrollHeight > w.clientHeight + 1)).toBe(true);
+	// A tile drawn smaller than its own size (wider than a phone) is measured by the loader as drawn, so it is
+	// guarded for a moment after it settles (up to 4 s on a touch screen), and the guard takes no scroll.
+	await expect(page.locator('.tile-shield')).toHaveCount(0, { timeout: 6_000 });
+	await page.mouse.move(space.x + space.width / 2, space.y + space.height / 2);
+	await page.mouse.wheel(0, 400);
+	await expect.poll(() => window.evaluate((w) => w.scrollTop)).toBeGreaterThan(0);
 });
 
 test('a full page takes no more tiles, and says so', async ({ page, net }) => {
