@@ -1,0 +1,58 @@
+{
+  "name": "tessera",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tessera: collect DASL web tiles from across the Atmosphere into pages of your own.",
+  "imports": {
+    "#lib": "./src/lib/index.ts",
+    "#lib/*": "./src/lib/*"
+  },
+  "scripts": {
+    "dev": "vite dev --host 127.0.0.1 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "vitest run",
+    "e2e": "playwright test --trace off",
+    "icons": "node scripts/make-icons.mjs",
+    "prepare": "svelte-kit sync || echo ''"
+  },
+  "dependencies": {
+    "@atcute/atproto": "^4.0.5",
+    "@atcute/car": "^6.1.1",
+    "@atcute/cbor": "^2.3.8",
+    "@atcute/cid": "^2.5.0",
+    "@atcute/client": "^5.1.2",
+    "@atcute/identity": "^2.0.2",
+    "@atcute/identity-resolver": "^2.0.3",
+    "@atcute/lexicons": "^2.1.1",
+    "@atcute/oauth-browser-client": "^5.1.0",
+    "@atcute/tid": "^1.1.4",
+    "@dasl/tile-lexicon": "^4.1.0",
+    "@dasl/tile-loader": "^5.1.0",
+    "@fontsource-variable/fraunces": "^5.3.0",
+    "@fontsource-variable/hanken-grotesk": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "emojibase-data": "^18.0.0",
+    "idb-keyval": "^6.3.0",
+    "phosphor-svelte": "^3.1.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@dasl/tile-server": "^4.4.0",
+    "@dasl/tile-writer": "^2.0.3",
+    "@playwright/test": "^1.63.0",
+    "@sveltejs/adapter-static": "^4.0.1",
+    "@sveltejs/kit": "^3.4.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@types/node": "^26.6.11",
+    "express": "^5.3.0",
+    "jsdom": "^31.0.1",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

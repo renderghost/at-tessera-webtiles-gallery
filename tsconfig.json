@@ -1,0 +1,9 @@
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"strict": true,
+		"noUncheckedIndexedAccess": false,
+		"types": ["$app/types", "@atcute/atproto"]
+	},
+	"include": ["src", "vite.config.ts", "tests", "playwright.config.ts", "scripts"]
+}
