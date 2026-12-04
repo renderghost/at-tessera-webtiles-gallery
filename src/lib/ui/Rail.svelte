@@ -1,8 +1,13 @@
 <script lang="ts">
+	import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
 	import Plus from 'phosphor-svelte/lib/Plus';
+	import Trash from 'phosphor-svelte/lib/Trash';
 	import { WheelStepper } from '#lib/tiles/gestures.js';
 	import { graphemes } from '#lib/util/graphemes.js';
+	import { LongPress } from '#lib/util/long-press.js';
 	import type { Page } from '#lib/gallery/model.js';
+	import ContextMenu, { type MenuItem } from './ContextMenu.svelte';
+	import InlineEdit from './InlineEdit.svelte';
 
 	interface Props {
 		pages: Page[];
@@ -13,8 +18,93 @@
 		onSelect: (rkey: string) => void;
 		onStep: (step: 1 | -1) => void;
 		onAddPage?: () => void;
+		onRename?: (rkey: string, name: string) => void;
+		onDelete?: (rkey: string) => void;
+		/** The page whose name is being edited inline (the shell sets it after adding a page). */
+		renaming?: string | null;
 	}
-	let { pages, current, editable, horizontal, onSelect, onStep, onAddPage }: Props = $props();
+	let {
+		pages,
+		current,
+		editable,
+		horizontal,
+		onSelect,
+		onStep,
+		onAddPage,
+		onRename,
+		onDelete,
+		renaming = $bindable(null)
+	}: Props = $props();
+
+	const buttons: Record<string, HTMLButtonElement> = {};
+	let menu = $state<{ rkey: string; x: number; y: number } | null>(null);
+	const press = new LongPress((x, y) => {
+		if (pressed) openMenu(pressed, x, y);
+	});
+	let pressed: string | null = null;
+
+	const menuPage = $derived(menu ? pages.find((p) => p.rkey === menu!.rkey) : undefined);
+	const menuItems = $derived.by<MenuItem[]>(() => {
+		// Captured now: the menu closes (and menuPage clears) before an item's action runs.
+		const rkey = menuPage?.rkey;
+		if (!rkey) return [];
+		return [
+			{ label: 'Rename', icon: PencilSimple, action: () => startRename(rkey) },
+			...(onDelete ? [{ label: 'Delete page', icon: Trash, danger: true, action: () => onDelete(rkey) }] : [])
+		];
+	});
+
+	/** Where the inline name field sits: beside the rail item, or above the bottom-bar item. */
+	let editAt = $state<{ left: number; top?: number; bottom?: number } | null>(null);
+
+	function startRename(rkey: string) {
+		if (!editable || !onRename) return;
+		renaming = rkey;
+	}
+
+	$effect(() => {
+		const rkey = renaming;
+		if (!rkey) {
+			editAt = null;
+			return;
+		}
+		const rect = buttons[rkey]?.getBoundingClientRect();
+		if (!rect) return;
+		const width = 220;
+		editAt = horizontal
+			? { left: Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, innerWidth - width - 8)), bottom: innerHeight - rect.top + 8 }
+			: { left: rect.right + 8, top: rect.top + rect.height / 2 - 20 };
+	});
+
+	function endRename(rkey: string, byKey: boolean, name?: string) {
+		renaming = null;
+		if (name !== undefined) onRename?.(rkey, name);
+		if (byKey) buttons[rkey]?.focus();
+	}
+
+	function openMenu(rkey: string, x: number, y: number) {
+		if (!editable || !onRename) return;
+		menu = { rkey, x, y };
+	}
+
+	function oncontextmenu(e: MouseEvent, rkey: string) {
+		if (!editable || !onRename) return;
+		e.preventDefault();
+		if (menu?.rkey === rkey) return;
+		// From the keyboard (Shift+F10, the menu key) the event has no pointer position: open by the item.
+		if (e.clientX === 0 && e.clientY === 0) {
+			const rect = buttons[rkey].getBoundingClientRect();
+			openMenu(rkey, horizontal ? rect.left : rect.right + 4, horizontal ? rect.top - 4 : rect.top);
+		} else {
+			openMenu(rkey, e.clientX, e.clientY);
+		}
+	}
+
+	function closeMenu(restoreFocus: boolean) {
+		const rkey = menu?.rkey;
+		menu = null;
+		if (restoreFocus && rkey) buttons[rkey]?.focus();
+	}
 
 	const stepper = new WheelStepper();
 	const initial = (name: string) => (graphemes(name.trim())[0] ?? '·').toLocaleUpperCase();
@@ -33,12 +123,25 @@
 		{#each pages as page (page.rkey)}
 			<li>
 				<button
+					bind:this={buttons[page.rkey]}
 					type="button"
 					class="page"
 					aria-current={page.rkey === current ? 'page' : undefined}
 					aria-label={page.name}
+					aria-haspopup={editable && onRename ? 'menu' : undefined}
 					title={page.name}
-					onclick={() => onSelect(page.rkey)}
+					onclick={() => {
+						if (!press.consumeClick()) onSelect(page.rkey);
+					}}
+					ondblclick={() => startRename(page.rkey)}
+					oncontextmenu={(e) => oncontextmenu(e, page.rkey)}
+					onpointerdown={(e) => {
+						pressed = page.rkey;
+						if (editable && onRename) press.down(e);
+					}}
+					onpointermove={(e) => press.move(e)}
+					onpointerup={() => press.up()}
+					onpointercancel={() => press.cancel()}
 				>
 					{#if page.emoji}
 						<span class="emoji" aria-hidden="true">{page.emoji}</span>
@@ -48,6 +151,17 @@
 				</button>
 			</li>
 		{/each}
+		{#if renaming && editAt}
+			{@const page = pages.find((p) => p.rkey === renaming)}
+			{#if page}
+				{@const rkey = page.rkey}
+				<li class="rename" style:left="{editAt.left}px" style:top={editAt.top !== undefined ? `${editAt.top}px` : undefined} style:bottom={editAt.bottom !== undefined ? `${editAt.bottom}px` : undefined}>
+					{#key rkey}
+						<InlineEdit value={page.name} label="Page name" onCommit={(name, byKey) => endRename(rkey, byKey, name)} onCancel={(byKey) => endRename(rkey, byKey)} />
+					{/key}
+				</li>
+			{/if}
+		{/if}
 		{#if editable && onAddPage}
 			<li>
 				<button type="button" class="page add" aria-label="New page" title="New page" onclick={onAddPage}>
@@ -57,6 +171,10 @@
 		{/if}
 	</ul>
 </nav>
+
+{#if menu && menuPage}
+	<ContextMenu items={menuItems} label="{menuPage.name} page" x={menu.x} y={menu.y} onClose={closeMenu} />
+{/if}
 
 <style>
 	.rail {
@@ -87,7 +205,14 @@
 		flex-direction: row;
 		margin: 0 auto;
 	}
+	.rename {
+		position: fixed;
+		z-index: 40;
+		width: 220px;
+	}
 	.page {
+		-webkit-touch-callout: none;
+		user-select: none;
 		display: grid;
 		place-items: center;
 		width: 48px;

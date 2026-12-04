@@ -1,0 +1,164 @@
+<script lang="ts" module>
+	import type { Component } from 'svelte';
+
+	export interface MenuItem {
+		label: string;
+		icon?: Component<{ size?: number | string; 'aria-hidden'?: 'true' }>;
+		danger?: boolean;
+		action: () => void;
+	}
+</script>
+
+<script lang="ts">
+	import { onMount, tick } from 'svelte';
+
+	interface Props {
+		items: MenuItem[];
+		/** What the menu is for, e.g. "Games page". */
+		label: string;
+		/** Where it opened: the pointer, or the element it belongs to. */
+		x: number;
+		y: number;
+		/** Closes the menu; `restoreFocus` is false when an item takes focus elsewhere. */
+		onClose: (restoreFocus: boolean) => void;
+	}
+	let { items, label, x, y, onClose }: Props = $props();
+
+	const MARGIN = 8;
+	let menu = $state<HTMLDivElement>();
+	let buttons = $state<HTMLButtonElement[]>([]);
+	let active = $state(0);
+	let left = $state(0);
+	let top = $state(0);
+	let placed = $state(false);
+
+	onMount(async () => {
+		left = x;
+		top = y;
+		await tick();
+		if (menu) {
+			const { width, height } = menu.getBoundingClientRect();
+			left = Math.max(MARGIN, Math.min(x, innerWidth - width - MARGIN));
+			top = y + height + MARGIN > innerHeight ? Math.max(MARGIN, y - height) : y;
+		}
+		placed = true;
+		buttons[0]?.focus();
+	});
+
+	function focusItem(i: number) {
+		active = (i + items.length) % items.length;
+		buttons[active]?.focus();
+	}
+
+	function onkeydown(e: KeyboardEvent) {
+		switch (e.key) {
+			case 'ArrowDown':
+				focusItem(active + 1);
+				break;
+			case 'ArrowUp':
+				focusItem(active - 1);
+				break;
+			case 'Home':
+				focusItem(0);
+				break;
+			case 'End':
+				focusItem(items.length - 1);
+				break;
+			case 'Escape':
+			case 'Tab':
+				onClose(true);
+				break;
+			default:
+				return;
+		}
+		e.preventDefault();
+		e.stopPropagation();
+	}
+
+	function choose(item: MenuItem) {
+		onClose(true);
+		item.action();
+	}
+</script>
+
+<div
+	class="layer"
+	role="presentation"
+	onpointerdown={(e) => {
+		if (!menu?.contains(e.target as Node)) onClose(true);
+	}}
+	oncontextmenu={(e) => e.preventDefault()}
+>
+	<div bind:this={menu} class="menu" class:placed role="menu" aria-label={label} tabindex="-1" style:left="{left}px" style:top="{top}px" {onkeydown}>
+		{#each items as item, i (item.label)}
+			<button
+				bind:this={buttons[i]}
+				type="button"
+				role="menuitem"
+				class:danger={item.danger}
+				tabindex={i === active ? 0 : -1}
+				onfocus={() => (active = i)}
+				onclick={() => choose(item)}
+			>
+				{#if item.icon}<item.icon size={18} aria-hidden="true" />{/if}
+				{item.label}
+			</button>
+		{/each}
+	</div>
+</div>
+
+<style>
+	.layer {
+		position: fixed;
+		inset: 0;
+		z-index: 50;
+	}
+	.menu {
+		position: fixed;
+		min-width: 180px;
+		padding: var(--space-1);
+		border-radius: var(--radius-control);
+		background: var(--surface-raised);
+		box-shadow: var(--shadow-lift);
+		outline: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+		opacity: 0;
+		transform: scale(0.96);
+		transform-origin: top left;
+		transition:
+			opacity var(--dur-quick) ease,
+			transform var(--dur-quick) var(--ease-settle);
+	}
+	.menu.placed {
+		opacity: 1;
+		transform: none;
+	}
+	.menu:focus {
+		outline: none;
+	}
+	button {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		width: 100%;
+		min-height: 40px;
+		padding: 0 var(--space-3);
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		text-align: left;
+		font-weight: 500;
+	}
+	button:hover,
+	button:focus-visible {
+		background: color-mix(in srgb, var(--ink) 8%, transparent);
+		outline: none;
+	}
+	button.danger {
+		color: var(--danger);
+	}
+	@media (pointer: coarse) {
+		button {
+			min-height: var(--target);
+		}
+	}
+</style>

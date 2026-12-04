@@ -11,10 +11,12 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { newTid } from '#lib/at/ids.js';
 	import { catalogueSettled, sharedCatalogue } from '#lib/directory/shared.js';
-	import { addPage, removeTile } from '#lib/gallery/ops.js';
+	import { homePage } from '#lib/gallery/model.js';
+	import { addPage, deletePage, removeTile, renamePage } from '#lib/gallery/ops.js';
 	import type { GalleryStore } from '#lib/gallery/store.svelte.js';
 	import type { StageController, StageItem } from '#lib/tiles/stage-controller.svelte.js';
 	import { announce } from '#lib/util/announce.svelte.js';
+	import { deletePageTitle, removeTileTitle } from '#lib/util/copy.js';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import DotsBar from './DotsBar.svelte';
 	import Rail from './Rail.svelte';
@@ -159,11 +161,41 @@
 		announce(item && controller ? `${controller.nameOf(item)}, ${index + 1} of ${total}` : 'Add tiles');
 	}
 
+	let renaming = $state<string | null>(null);
+
 	async function newPage() {
 		const now = new Date().toISOString();
 		const rkey = newTid();
 		const ok = await store.apply(addPage({ rkey, name: 'New page', tiles: [], createdAt: now, updatedAt: now }, pageIndex + 1));
-		if (ok) showPage(rkey, 1);
+		if (!ok) return;
+		showPage(rkey, 1);
+		renaming = rkey;
+	}
+
+	async function renamePageTo(rkey: string, name: string) {
+		if (await store.apply(renamePage(rkey, name))) announce(`Renamed page to ${name}`);
+	}
+
+	let deleting = $state<{ name: string; tiles: number } | null>(null);
+	let confirmDelete = $state<ConfirmDialog>();
+
+	async function removePage(rkey: string) {
+		const target = pages.find((p) => p.rkey === rkey);
+		if (!target || !confirmDelete) return;
+		deleting = { name: target.name, tiles: target.tiles.length };
+		const ok = await confirmDelete.open();
+		deleting = null;
+		if (!ok) return;
+		const index = pages.indexOf(target);
+		const wasCurrent = target === page;
+		const lastOne = pages.length === 1;
+		const now = new Date().toISOString();
+		const home = lastOne ? homePage(newTid(), now) : undefined;
+		// Where to land when the page in view goes: the next page, else the one before, else the new Home.
+		const landing = home?.rkey ?? (pages[index + 1] ?? pages[index - 1])?.rkey;
+		if (!(await store.apply(deletePage(rkey, home)))) return;
+		if (wasCurrent && landing) pageRkey = landing;
+		announce(`Deleted page ${target.name}`);
 	}
 
 	let removing = $state<StageItem | null>(null);
@@ -191,6 +223,9 @@
 			onSelect={selectPage}
 			onStep={stepPage}
 			onAddPage={editable ? newPage : undefined}
+			onRename={editable ? renamePageTo : undefined}
+			onDelete={editable ? removePage : undefined}
+			bind:renaming
 		/>
 	{/if}
 
@@ -234,15 +269,26 @@
 			onSelect={selectPage}
 			onStep={stepPage}
 			onAddPage={editable ? newPage : undefined}
+			onRename={editable ? renamePageTo : undefined}
+			onDelete={editable ? removePage : undefined}
+			bind:renaming
 		/>
 	{/if}
 </div>
 
 <ConfirmDialog
 	bind:this={confirmRemove}
-	title="Remove ‘{removing ? (controller?.nameOf(removing) ?? removing.name) : 'this tile'}’ from {page?.name ?? 'this page'}?"
+	title={removeTileTitle(removing ? (controller?.nameOf(removing) ?? removing.name) : 'this tile', page?.name ?? 'this page')}
 	body="It stays published; it just leaves this page."
 	confirmLabel="Remove"
+	danger
+/>
+
+<ConfirmDialog
+	bind:this={confirmDelete}
+	title={deletePageTitle(deleting?.name ?? 'this page', deleting?.tiles ?? 0)}
+	body={deleting?.tiles ? 'The tiles stay published; only this page and its list go.' : undefined}
+	confirmLabel="Delete page"
 	danger
 />
 

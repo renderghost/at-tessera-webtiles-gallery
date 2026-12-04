@@ -229,7 +229,7 @@
 	function busyElement(el: Element | null): boolean {
 		if (!el) return false;
 		if (el instanceof HTMLIFrameElement) return true;
-		if (el.closest('dialog[open]')) return true;
+		if (el.closest('dialog[open], [role="menu"]')) return true;
 		return el.matches('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 	}
 
