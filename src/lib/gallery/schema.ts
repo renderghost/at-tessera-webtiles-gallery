@@ -28,6 +28,27 @@ export interface PageRecord {
 	updatedAt: string;
 }
 
+/**
+ * What Tessera didn't understand in a page record, kept so a rewrite puts it back: §7 says invalid
+ * parts are skipped for rendering, never deleted. Another tool, or a newer Tessera, may know them.
+ */
+export interface PageKeep {
+	/** Top-level fields Tessera doesn't know. */
+	fields: Record<string, unknown>;
+	/** Fields Tessera doesn't know on each ref it shows, by ref id. */
+	refFields: Record<string, Record<string, unknown>>;
+	/** Refs it doesn't show (past the cap, a handle authority, a repeated id, not a ref), as they were. */
+	hiddenRefs: unknown[];
+}
+
+const PAGE_KEYS = new Set(['$type', 'name', 'emoji', 'tiles', 'createdAt', 'updatedAt']);
+const REF_KEYS = new Set(['id', 'uri', 'label', 'emoji', 'addedAt']);
+
+function unknownFields(v: Record<string, unknown>, known: Set<string>): Record<string, unknown> | undefined {
+	const out = Object.fromEntries(Object.entries(v).filter(([k]) => !known.has(k)));
+	return Object.keys(out).length ? out : undefined;
+}
+
 export interface GalleryRecord {
 	$type: typeof NSID_GALLERY;
 	pages: string[];
@@ -59,25 +80,31 @@ export function isTileUri(v: unknown): v is string {
 	return !!parts && isDid(parts.did) && parts.collection === NSID_TILE;
 }
 
-export function validatePage(v: unknown): { page: PageRecord; dropped: number } | null {
+export function validatePage(v: unknown): { page: PageRecord; dropped: number; keep?: PageKeep } | null {
 	if (!isObject(v) || typeof v.name !== 'string') return null;
 
 	const raw = Array.isArray(v.tiles) ? v.tiles : [];
 	const seen = new Set<string>();
 	const tiles: TileRefRecord[] = [];
+	const refFields: Record<string, Record<string, unknown>> = {};
+	const hiddenRefs: unknown[] = [];
 	let dropped = 0;
 
 	raw.forEach((entry, index) => {
 		if (!isObject(entry) || !isTileUri(entry.uri)) {
 			dropped++;
+			hiddenRefs.push(entry);
 			return;
 		}
 		const id = typeof entry.id === 'string' && entry.id.length > 0 ? entry.id : `legacy-${index}`;
 		if (seen.has(id) || tiles.length >= MAX_TILES) {
 			dropped++;
+			hiddenRefs.push(entry);
 			return;
 		}
 		seen.add(id);
+		const extra = unknownFields(entry, REF_KEYS);
+		if (extra) refFields[id] = extra;
 		const ref: TileRefRecord = { id, uri: entry.uri, addedAt: datetime(entry.addedAt) };
 		const label = cleanName(entry.label);
 		if (label !== undefined) ref.label = label;
@@ -97,7 +124,9 @@ export function validatePage(v: unknown): { page: PageRecord; dropped: number } 
 	if (emoji !== undefined) page.emoji = emoji;
 	// Keep key order stable ($type, name, emoji, tiles, …) for equality in tests and diffs.
 	const ordered: PageRecord = emoji !== undefined ? { $type: page.$type, name: page.name, emoji, tiles, createdAt: page.createdAt, updatedAt: page.updatedAt } : page;
-	return { page: ordered, dropped };
+	const fields = unknownFields(v, PAGE_KEYS);
+	if (!fields && !hiddenRefs.length && !Object.keys(refFields).length) return { page: ordered, dropped };
+	return { page: ordered, dropped, keep: { fields: fields ?? {}, refFields, hiddenRefs } };
 }
 
 export function validateGallery(v: unknown, ownerDid: string): GalleryRecord | null {

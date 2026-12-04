@@ -2,6 +2,7 @@
 import { Client, simpleFetchHandler } from '@atcute/client';
 import type {} from '@atcute/atproto';
 import type { StoredMasl } from '@dasl/tile-lexicon';
+import { pdsDestination } from '../at/destinations';
 import { NSID_TILE, isDid, parseAtUri } from '../at/ids';
 import { resolveActor, type Actor } from '../at/identity';
 import { config } from '../config';
@@ -92,7 +93,9 @@ export function relaySource(
 		new Client({ handler: simpleFetchHandler({ service, fetch: (...a) => fetchFn(...a) }) });
 
 	async function listTiles(actor: Actor, signal?: AbortSignal): Promise<DirectoryTile[]> {
-		const res = await rpcFor(actor.pds).get('com.atproto.repo.listRecords', {
+		const origin = pdsDestination(actor.pds);
+		if (!origin) return [];
+		const res = await rpcFor(origin).get('com.atproto.repo.listRecords', {
 			params: { repo: actor.did as never, collection: NSID_TILE as never, limit: 100 },
 			signal
 		});
@@ -131,7 +134,9 @@ export function relaySource(
 		},
 		async get(actorId, rkey) {
 			const actor = await resolve(actorId);
-			const res = await rpcFor(actor.pds).get('com.atproto.repo.getRecord', {
+			const origin = pdsDestination(actor.pds);
+			if (!origin) return null;
+			const res = await rpcFor(origin).get('com.atproto.repo.getRecord', {
 				params: { repo: actor.did as never, collection: NSID_TILE as never, rkey }
 			});
 			if (!res.ok) return null;

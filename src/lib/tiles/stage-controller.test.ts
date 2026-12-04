@@ -141,6 +141,19 @@ describe('StageController', () => {
 		expect(stage.states['games-1']).toEqual({ kind: 'loading' });
 	});
 
+	it('retain closes live tiles whose entries are gone, wherever they were', async () => {
+		const { stage, host, tiles, items, flush } = setup(3);
+		for (const i of [0, 1, 2]) {
+			stage.goTo(i, { animate: false });
+			await flush();
+		}
+		stage.retain(new Set([items[0].key, items[2].key]));
+		expect(host.keys()).toEqual([items[0].key, items[2].key]);
+		expect(tiles.get(items[1].key)!.close).toHaveBeenCalledTimes(1);
+		expect(tiles.get(items[0].key)!.close).not.toHaveBeenCalled();
+		expect(stage.states[items[1].key]).toEqual({ kind: 'idle' });
+	});
+
 	it('setItems keeps current key when reordered', () => {
 		const { stage, items } = setup(3);
 		stage.goTo(1, { animate: false });

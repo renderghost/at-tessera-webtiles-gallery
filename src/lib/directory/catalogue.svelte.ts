@@ -25,6 +25,9 @@ function rank(tile: DirectoryTile, needle: string): number {
 	return -1;
 }
 
+/** How many lookups of unlisted tiles run at once. */
+const ENSURE_CONCURRENCY = 4;
+
 export class Catalogue {
 	tiles = $state.raw<DirectoryTile[]>([]);
 	source = $state<'appmosphere' | 'relay' | 'cache' | 'none'>('none');
@@ -103,6 +106,23 @@ export class Catalogue {
 		return this.#index.map.get(uri) ?? this.#extra.get(uri);
 	}
 
+	#running = 0;
+	#waiting: (() => void)[] = [];
+
+	/** Runs `job` once fewer than ENSURE_CONCURRENCY lookups are running: a gallery of 500 unlisted tiles asks a few at a time. */
+	async #limited<T>(job: () => Promise<T>): Promise<T> {
+		if (this.#running < ENSURE_CONCURRENCY) this.#running++;
+		// Wait for a slot, which a finishing job hands straight over (so a newcomer can't take it first).
+		else await new Promise<void>((go) => this.#waiting.push(go));
+		try {
+			return await job();
+		} finally {
+			const next = this.#waiting.shift();
+			if (next) next();
+			else this.#running--;
+		}
+	}
+
 	/** Makes sure a tile the feed doesn't list is known, if its record can be read; asks once per session. */
 	ensure(uri: string): Promise<void> {
 		if (this.byUri(uri)) return Promise.resolve();
@@ -110,7 +130,7 @@ export class Catalogue {
 		if (!pending) {
 			const parts = parseAtUri(uri);
 			pending = parts
-				? this.get(parts.did, parts.rkey).then(
+				? this.#limited(() => this.get(parts.did, parts.rkey)).then(
 						(found) => {
 							if (found) this.#extra.set(uri, found);
 						},

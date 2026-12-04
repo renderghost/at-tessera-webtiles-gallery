@@ -269,6 +269,11 @@ export class StageController {
 	}
 
 	/** Closes every live tile (the stage is going away). */
+	/** Closes every live tile whose entry isn't in `keys` (removed from the gallery), so none runs on out of sight. */
+	retain(keys: ReadonlySet<string>): void {
+		for (const key of [...this.#live.keys()]) if (!keys.has(key)) this.#evict(key);
+	}
+
 	destroy(): void {
 		this.#stop();
 		for (const key of [...this.#live.keys()]) this.#evict(key);

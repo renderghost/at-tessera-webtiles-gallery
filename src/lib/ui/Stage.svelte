@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import type { Tile } from '@dasl/tile-loader';
-	import { openInNewTab, tileLinks } from '@dasl/tile-loader/link';
+	import { tileLinks } from '@dasl/tile-loader/link';
 	import { tileSize, type TileSizeControl } from '@dasl/tile-loader/size';
 	import { FrameHost } from '#lib/tiles/frame-host.js';
+	import { askBeforeOpening } from '#lib/tiles/link-prompt.js';
 	import { boxFor, layoutStrip, safeZone, type SlotLayout } from '#lib/tiles/geometry.js';
-	import { browserSupported, type SlotAction } from '#lib/tiles/runtime.js';
+	import { browserSupported, type SlotAction, type SlotState } from '#lib/tiles/runtime.js';
 	import { aspectOf, frameRequest, frameScale } from '#lib/tiles/sizing.js';
 	import { StageController, type StageItem, type StageTile } from '#lib/tiles/stage-controller.svelte.js';
 	import FocusHint from './FocusHint.svelte';
-	import LinkSheet from './LinkSheet.svelte';
 	import PlusCard from './PlusCard.svelte';
 	import SlotPreview from './SlotPreview.svelte';
 
@@ -25,6 +25,8 @@
 		onIndexChange?: (index: number, item: StageItem | undefined) => void;
 		onPageStep?: (step: 1 | -1) => void;
 		onRemove?: (item: StageItem) => void;
+		/** Every entry in the gallery, on any page: a live tile whose entry has gone is closed. */
+		keep?: ReadonlySet<string>;
 		/** Exposes the controller to the shell (tab strip, dots). */
 		controller?: StageController;
 	}
@@ -40,6 +42,7 @@
 		onIndexChange,
 		onPageStep,
 		onRemove,
+		keep,
 		controller = $bindable()
 	}: Props = $props();
 
@@ -54,7 +57,7 @@
 	let width = $state(0);
 	let height = $state(0);
 	let hint = $state(false);
-	let link = $state<{ url: URL; resolve: (opened: boolean) => void } | null>(null);
+	const askLink = askBeforeOpening();
 
 	const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 	const sizeControls = new Map<string, { item: StageItem; control: TileSizeControl }>();
@@ -130,6 +133,11 @@
 		lastIndex = i;
 	});
 
+	$effect(() => {
+		const entries = keep;
+		if (entries) untrack(() => stage.retain(entries));
+	});
+
 	/** The slot of the entry `key`, if it is on this page. */
 	function slotFor(key: string, lay: SlotLayout[]): SlotLayout | undefined {
 		const i = stage.items.findIndex((it) => it.key === key);
@@ -190,10 +198,7 @@
 			apply: (size) => stage.setFrameSize(key, size)
 		});
 		control.request(req.want);
-		const links = tileLinks(t, {
-			frame,
-			open: (url, request) => (request.activated ? askLink(url) : false)
-		});
+		const links = tileLinks(t, { frame, open: askLink });
 		sizeControls.set(key, { item, control });
 		return () => {
 			control.stop();
@@ -202,20 +207,9 @@
 		};
 	}
 
-	function askLink(url: URL): Promise<boolean> {
-		link?.resolve(false);
-		return new Promise((resolve) => (link = { url, resolve }));
-	}
-
-	function closeLink(opened: boolean) {
-		const current = link;
-		link = null;
-		current?.resolve(opened);
-	}
-
-	function openLink() {
-		if (!link) return;
-		closeLink(openInNewTab(link.url));
+	/** A read-only stage can't remove a tile, so it doesn't offer to. */
+	function offered(state: SlotState): SlotState {
+		return state.kind === 'error' && state.action === 'remove' && !onRemove ? { ...state, action: 'none' } : state;
 	}
 
 	function act(item: StageItem, action: SlotAction) {
@@ -355,7 +349,6 @@
 
 	onDestroy(() => {
 		stage.destroy();
-		link?.resolve(false);
 	});
 
 	const slotTransform = (l: SlotLayout) =>
@@ -403,7 +396,7 @@
 						<SlotPreview
 							{item}
 							name={nameOf(item)}
-							status={stage.stateOf(item.key)}
+							status={offered(stage.stateOf(item.key))}
 							aspect={l.width / l.height}
 							onAction={(action) => act(item, action)}
 						/>
@@ -418,7 +411,6 @@
 	<FocusHint visible={hint} />
 </section>
 
-<LinkSheet url={link?.url ?? null} onOpen={openLink} onDismiss={() => closeLink(false)} />
 
 <style>
 	.stage {

@@ -41,6 +41,14 @@ describe('repo', () => {
 		expect(calls[0].url.searchParams.get('repo')).toBe(DID);
 	});
 
+	it('listAll stops after 20 pages, however many cursors a PDS hands out', async () => {
+		let n = 0;
+		const { handler, calls } = fakeHandler(() => json({ cursor: `c${++n}`, records: [{ uri: `at://x/c/${n}`, cid: 'a', value: {} }] }));
+		const all = await authedRepo(DID, handler).listAll('host.renderg.tessera.page');
+		expect(calls).toHaveLength(20);
+		expect(all).toHaveLength(20);
+	});
+
 	it('getRecord returns null on RecordNotFound', async () => {
 		const { handler } = fakeHandler(() => json({ error: 'RecordNotFound', message: 'Could not locate record' }, 400));
 		const repo = authedRepo(DID, handler);

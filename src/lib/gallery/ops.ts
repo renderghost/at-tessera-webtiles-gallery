@@ -1,5 +1,5 @@
 /** Pure gallery operations. Each returns a new gallery (or the same one, when nothing changes). */
-import { cleanEmoji, cleanName } from './schema';
+import { MAX_TILES, cleanEmoji, cleanName } from './schema';
 import type { Gallery, Page, TileEntry } from './model';
 
 export type GalleryOp = (g: Gallery) => Gallery;
@@ -56,7 +56,9 @@ function setOptional<T extends object, K extends keyof T>(obj: T, key: K, value:
 export const addTile =
 	(pageRkey: string, entry: TileEntry): GalleryOp =>
 	(g) =>
-		withPage(g, pageRkey, (p) => (p.tiles.some((t) => t.uri === entry.uri) ? p : { ...p, tiles: [...p.tiles, entry] }));
+		withPage(g, pageRkey, (p) =>
+			p.tiles.length >= MAX_TILES || p.tiles.some((t) => t.uri === entry.uri) ? p : { ...p, tiles: [...p.tiles, entry] }
+		);
 
 export const removeTile =
 	(pageRkey: string, entryId: string): GalleryOp =>

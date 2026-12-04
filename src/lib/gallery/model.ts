@@ -1,7 +1,7 @@
 /** The in-memory gallery: pages in order, each with its tiles in order. */
 import { parseAtUri } from '../at/ids';
 import type { RecordOf } from '../at/repo';
-import type { GalleryRecord, PageRecord } from './schema';
+import type { GalleryRecord, PageKeep, PageRecord } from './schema';
 
 export interface TileEntry {
 	id: string;
@@ -9,6 +9,8 @@ export interface TileEntry {
 	label?: string;
 	emoji?: string;
 	addedAt: string;
+	/** Fields of the ref Tessera doesn't know: they travel with the tile and are written back. */
+	extra?: Record<string, unknown>;
 }
 
 export interface Page {
@@ -22,7 +24,12 @@ export interface Page {
 	cid?: string;
 	/** A Home page made locally (first run, or after deleting the last page): not written until it gets a tile. */
 	draft?: boolean;
+	/** What the record held that Tessera doesn't show: written back with every rewrite. */
+	keep?: Pick<PageKeep, 'fields' | 'hiddenRefs'>;
 }
+
+/** A validated page record, with what validation set aside. */
+export type PageInput = RecordOf<PageRecord> & { keep?: PageKeep };
 
 export interface Gallery {
 	did: string;
@@ -45,19 +52,21 @@ export function emptyGallery(did: string, homeRkey: string, now: string): Galler
 	return { did, persisted: false, pages: [homePage(homeRkey, now)] };
 }
 
-function toPage(record: RecordOf<PageRecord>): Page | null {
+function toPage(record: PageInput): Page | null {
 	const rkey = parseAtUri(record.uri)?.rkey;
 	if (!rkey) return null;
 	const v = record.value;
+	const keep = record.keep;
 	const page: Page = {
 		rkey,
 		name: v.name,
-		tiles: v.tiles.map((t) => ({ ...t })),
+		tiles: v.tiles.map((t) => (keep?.refFields[t.id] ? { ...t, extra: keep.refFields[t.id] } : { ...t })),
 		createdAt: v.createdAt,
 		updatedAt: v.updatedAt,
 		cid: record.cid
 	};
 	if (v.emoji !== undefined) page.emoji = v.emoji;
+	if (keep && (Object.keys(keep.fields).length || keep.hiddenRefs.length)) page.keep = { fields: keep.fields, hiddenRefs: keep.hiddenRefs };
 	return page;
 }
 
@@ -68,7 +77,7 @@ function toPage(record: RecordOf<PageRecord>): Page | null {
 export function buildGallery(
 	did: string,
 	gallery: RecordOf<GalleryRecord> | null,
-	pages: RecordOf<PageRecord>[],
+	pages: PageInput[],
 	fallbackHomeRkey: string,
 	now: string
 ): Gallery {

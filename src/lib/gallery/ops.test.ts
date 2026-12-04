@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_TILES } from './schema';
 import { buildGallery, emptyGallery, type Gallery, type Page, type TileEntry } from './model';
 import {
 	addPage,
@@ -123,6 +124,12 @@ describe('ops', () => {
 		expect(same).toBe(g);
 		// The same tile may sit on a different page.
 		expect(ids(addTile('p3', entry('n', 'a'))(g), 'p3')).toEqual(['n']);
+	});
+
+	it('addTile refuses a tile past the 500-tile cap', () => {
+		const g = fixture();
+		const full = { ...g, pages: g.pages.map((p) => (p.rkey === 'p1' ? { ...p, tiles: Array.from({ length: MAX_TILES }, (_, i) => entry(`f${i}`)) } : p)) };
+		expect(addTile('p1', entry('z'))(full)).toBe(full);
 	});
 
 	it('removeTile removes one entry by id', () => {

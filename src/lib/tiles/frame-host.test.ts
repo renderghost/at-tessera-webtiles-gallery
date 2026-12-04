@@ -79,6 +79,8 @@ describe('FrameHost', () => {
 		const shield = (frame.parentElement as HTMLElement).querySelector('.frame-shield') as HTMLElement;
 		host.place('a', place({ interactive: false }));
 		expect(shield.style.pointerEvents).toBe('auto');
+		// It must paint something, however faint: an unpainted block lets an unmoved press through to the frame in Chromium.
+		expect(shield.style.backgroundColor).toBe('rgba(127, 127, 127, 0.03)');
 		expect(frame.parentElement?.hasAttribute('inert')).toBe(true);
 		host.place('a', place({ interactive: true }));
 		expect(shield.style.pointerEvents).toBe('none');

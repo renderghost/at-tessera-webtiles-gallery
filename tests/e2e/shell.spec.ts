@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { ALICE, BOB, type MockAtNetwork } from './support/network';
 import { useTestSession } from './support/test-session';
-import { COUNTER, PLAIN, publishTile, seedGallery } from './support/tiles';
+import { COUNTER, PLAIN, publishTile, seedGallery, tileUri } from './support/tiles';
 
 async function twoPages(net: MockAtNetwork, owner = ALICE) {
 	const plain = await publishTile(net, BOB, PLAIN);
@@ -33,6 +33,13 @@ test('public gallery is read-only', async ({ page, net }) => {
 	await expect(page.getByTestId('plus-slot')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'New page' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Games' })).toBeVisible();
+});
+
+test('a missing tile in a public gallery offers no Remove', async ({ page, net }) => {
+	seedGallery(net, BOB, [{ rkey: '3home00000001', name: 'Home', tiles: [tileUri(BOB, { rkey: '3gone00000001' })] }]);
+	await page.goto('/@bob.test');
+	await expect(page.getByText('This tile is no longer available.')).toBeVisible();
+	await expect(page.getByTestId('slot').getByRole('button')).toHaveCount(0);
 });
 
 test('a public page can be linked to directly', async ({ page, net }) => {

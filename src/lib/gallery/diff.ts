@@ -10,14 +10,17 @@ export const GALLERY_RKEY = 'self';
 const existing = (g: Gallery) => g.pages.filter((p) => !p.draft);
 const wanted = (g: Gallery) => g.pages.filter((p) => !p.draft || p.tiles.length > 0);
 
+/** The record for a page: what Tessera knows, over what it kept and didn't understand. */
 export function pageRecord(p: Page): PageRecord {
 	const tiles = p.tiles.map((t) => {
-		const ref: TileRefRecord = { id: t.id, uri: t.uri, addedAt: t.addedAt };
+		const ref: TileRefRecord = { ...t.extra, id: t.id, uri: t.uri, addedAt: t.addedAt };
 		if (t.label !== undefined) ref.label = t.label;
 		if (t.emoji !== undefined) ref.emoji = t.emoji;
 		return ref;
 	});
-	const record: PageRecord = { $type: NSID_PAGE, name: p.name, tiles, createdAt: p.createdAt, updatedAt: p.updatedAt };
+	// Refs the view hides go back after the ones it shows: written as they were read.
+	if (p.keep?.hiddenRefs.length) tiles.push(...(p.keep.hiddenRefs as TileRefRecord[]));
+	const record: PageRecord = { ...p.keep?.fields, $type: NSID_PAGE, name: p.name, tiles, createdAt: p.createdAt, updatedAt: p.updatedAt };
 	if (p.emoji !== undefined) record.emoji = p.emoji;
 	return record;
 }

@@ -66,6 +66,7 @@
 		pages.find((p) => p.rkey === (pageRkey ?? initialPage ?? remembered.page)) ?? pages[0]
 	);
 	const pageIndex = $derived(page ? pages.indexOf(page) : -1);
+	const entryKeys = $derived(new Set(pages.flatMap((p) => p.tiles.map((t) => t.id))));
 	const items = $derived<StageItem[]>(
 		(page?.tiles ?? []).map((t) => {
 			const known = catalogue.byUri(t.uri);
@@ -255,6 +256,7 @@
 					{onIndexChange}
 					onPageStep={stepPage}
 					onRemove={editable ? remove : undefined}
+					keep={entryKeys}
 				/>
 				{#if !editable && items.length === 0}
 					<p class="empty">Nothing on this page yet.</p>

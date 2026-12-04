@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { ALICE, BOB, type MockAtNetwork } from './support/network';
 import { useTestSession } from './support/test-session';
-import { COUNTER, PLAIN, WIDE, publishTile, seedGallery, serveDirectory, tileFrame, tileUri } from './support/tiles';
+import { COUNTER, LINKER, PLAIN, WIDE, publishTile, seedGallery, serveDirectory, tileFrame, tileUri } from './support/tiles';
 
 const HOME = '3home00000001';
 const GAMES = '3games0000001';
@@ -169,6 +169,34 @@ test('preview runs the tile in the sheet and closes on dismiss', async ({ page, 
 	await expect(preview).toBeHidden();
 	await expect(page.locator('iframe')).toHaveCount(0);
 	await expect(sheet(page)).toBeVisible();
+});
+
+test('a full page takes no more tiles, and says so', async ({ page, net }) => {
+	await setup(net, { gallery: false });
+	const plain = tileUri(BOB, PLAIN);
+	seedGallery(net, ALICE, [{ rkey: HOME, name: 'Home', tiles: Array.from({ length: 500 }, () => plain) }]);
+	await useTestSession(page, ALICE);
+	await page.goto('/directory');
+	await expect(sheet(page).getByText('Home holds the most a page can: 500 tiles. Go to another page to add more.')).toBeVisible();
+	await expect(card(page, 'Counter').getByRole('button', { name: /^Add/ })).toHaveCount(0);
+});
+
+test('a link from a previewed tile asks first', async ({ page, net }) => {
+	await publishTile(net, BOB, LINKER);
+	serveDirectory(net, [{ actor: BOB, tile: LINKER, categories: ['tools'], likeCount: 0, createdAt: '2026-11-03T00:00:00.000Z' }]);
+	await page.goto('/directory');
+	const opened: string[] = [];
+	page.context().on('page', (p) => opened.push(p.url()));
+	await card(page, 'Linker').getByRole('button', { name: 'Preview' }).click();
+	const frame = await tileFrame(page, '#out');
+	await frame.locator('#out').click();
+	const prompt = page.getByRole('dialog', { name: 'This tile wants to open a page on example.com' });
+	await expect(prompt).toBeVisible();
+	await expect(prompt.getByRole('button', { name: 'Dismiss' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(prompt).toBeHidden();
+	await expect(page.getByRole('dialog', { name: 'Preview: Linker' })).toBeVisible();
+	expect(opened).toEqual([]);
 });
 
 test('signed out: browse and preview only', async ({ page, net }) => {

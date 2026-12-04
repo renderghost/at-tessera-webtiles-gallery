@@ -20,6 +20,9 @@ export class RepoError extends Error {
 	}
 }
 
+/** The most listRecords pages listAll reads (100 records each). */
+export const MAX_LIST_PAGES = 20;
+
 export interface RecordOf<T> {
 	uri: string;
 	cid: string;
@@ -107,6 +110,7 @@ function reader(did: string, rpc: Client): RepoReader {
 			const out: RecordOf<T>[] = [];
 			let cursor: string | undefined;
 			const seen = new Set<string>();
+			let pages = 0;
 			do {
 				const res = await attempt('listRecords', () =>
 					rpc.get('com.atproto.repo.listRecords', {
@@ -120,7 +124,8 @@ function reader(did: string, rpc: Client): RepoReader {
 				// A PDS that repeats a cursor would otherwise loop forever.
 				if (cursor && seen.has(cursor)) cursor = undefined;
 				if (cursor) seen.add(cursor);
-			} while (cursor);
+				// Tessera's collections hold a few hundred records at most: a PDS that never stops is not followed.
+			} while (cursor && ++pages < MAX_LIST_PAGES);
 			return out;
 		}
 	};

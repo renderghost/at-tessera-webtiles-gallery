@@ -1,8 +1,10 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { newTid } from '#lib/at/ids.js';
+	import { resolveActor } from '#lib/at/identity.js';
+	import { publicRepo, type RepoReader, type RepoWriter } from '#lib/at/repo.js';
 	import { session } from '#lib/at/session.svelte.js';
 	import { sharedCatalogue } from '#lib/directory/shared.js';
 	import type { DirectoryTile } from '#lib/directory/types.js';
@@ -25,24 +27,39 @@
 
 	const directoryOpen = $derived(page.route.id === '/(home)/directory');
 	const signedIn = $derived(session.status === 'signed-in');
+	// The gallery belongs to the account, not to a live session: when the session ends it stays on screen, read-only (§8).
+	const account = $derived(session.status === 'signed-in' || session.status === 'expired' ? session.did : undefined);
+	let unavailable = $state(false);
 	const ready = $derived(!!store && !store.loading && !store.loadError);
 	const pages = $derived(ready && store ? store.gallery.pages : []);
 	const currentPage = $derived(pages.find((p) => p.rkey === currentPageKey) ?? pages[0]);
 
 	$effect(() => {
-		const repo = session.status === 'signed-in' ? session.repo : undefined;
-		if (!repo) {
-			store = null;
-			return;
-		}
-		const next = new GalleryStore({
-			reader: repo,
-			writer: repo,
-			confirmFirstWrite: () => firstWrite?.open() ?? Promise.resolve(false),
-			onAuthExpired: () => session.markExpired()
-		});
-		store = next;
-		void next.load();
+		const did = account;
+		store = null;
+		unavailable = false;
+		if (!did) return;
+		let cancelled = false;
+		const open = (reader: RepoReader, writer?: RepoWriter) => {
+			const next = new GalleryStore({
+				reader,
+				writer,
+				confirmFirstWrite: () => firstWrite?.open() ?? Promise.resolve(false),
+				onAuthExpired: () => session.markExpired()
+			});
+			store = next;
+			void next.load();
+		};
+		// Read once: the session ending later leaves this store in place, which then refuses edits itself.
+		const repo = untrack(() => session.repo);
+		if (repo) open(repo, repo);
+		else
+			// Ended before this visit: the gallery is public, so read it without a session.
+			resolveActor(did).then(
+				(actor) => !cancelled && open(publicRepo(actor)),
+				() => !cancelled && (unavailable = true)
+			);
+		return () => (cancelled = true);
 	});
 
 	function openDirectory() {
@@ -81,8 +98,10 @@
 </script>
 
 <AppShell>
-	{#if signedIn}
-		{#if store?.loadError}
+	{#if account}
+		{#if unavailable}
+			<p class="status" role="alert">We couldn’t load this gallery.</p>
+		{:else if store?.loadError}
 			<p class="status" role="alert">{store.loadError}</p>
 		{:else if store && !store.loading}
 			<GalleryView
@@ -105,7 +124,7 @@
 {#if directoryOpen && session.status !== 'loading'}
 	<DirectorySheet
 		catalogue={sharedCatalogue()}
-		{signedIn}
+		signedIn={!!account}
 		{pages}
 		{currentPage}
 		canAdd={signedIn && ready && !!store && !store.readOnly}

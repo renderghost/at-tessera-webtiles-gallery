@@ -8,6 +8,7 @@
 	import type { Catalogue } from '#lib/directory/catalogue.svelte.js';
 	import type { DirectoryTile, SortKey } from '#lib/directory/types.js';
 	import type { Page } from '#lib/gallery/model.js';
+	import { MAX_TILES } from '#lib/gallery/schema.js';
 	import DirectoryCard from './DirectoryCard.svelte';
 	import TilePreviewPane from './TilePreviewPane.svelte';
 
@@ -53,6 +54,9 @@
 					: ''
 	);
 	const pagesOn = (uri: string) => pages.filter((p) => p.tiles.some((t) => t.uri === uri)).map((p) => p.name);
+	// A page holds at most MAX_TILES: past that, adding would only be refused.
+	const full = $derived(!!currentPage && currentPage.tiles.length >= MAX_TILES);
+	const canAddHere = $derived(canAdd && !full);
 	const onCurrentPage = (uri: string) => currentPage?.tiles.some((t) => t.uri === uri) ?? false;
 
 	onMount(() => {
@@ -98,6 +102,8 @@
 
 	{#if !signedIn}
 		<p class="signin"><a href="/">Sign in to add tiles</a> to a gallery of your own.</p>
+	{:else if canAdd && full && currentPage}
+		<p class="signin" role="status">{currentPage.name} holds the most a page can: {MAX_TILES} tiles. Go to another page to add more.</p>
 	{/if}
 
 	<div class="controls">
@@ -150,7 +156,7 @@
 							onCurrentPage={onCurrentPage(tile.uri)}
 							justAdded={justAdded.has(tile.uri)}
 							adding={adding.has(tile.uri)}
-							{canAdd}
+							canAdd={canAddHere}
 							onPreview={() => (previewing = tile)}
 							onAdd={(open) => add(tile, open)}
 							onGoTo={() => goTo(tile)}
@@ -168,7 +174,7 @@
 		{#key tile.uri}
 			<TilePreviewPane
 				{tile}
-				{canAdd}
+				canAdd={canAddHere}
 				onCurrentPage={onCurrentPage(tile.uri)}
 				adding={adding.has(tile.uri)}
 				onAdd={(open) => add(tile, open)}

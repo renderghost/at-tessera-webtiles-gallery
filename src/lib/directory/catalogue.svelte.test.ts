@@ -161,6 +161,23 @@ describe('Catalogue.ensure', () => {
 		expect(cat.byUri(extra.uri)?.name).toBe('Hidden gem');
 	});
 
+	it('looks up at most four unlisted tiles at a time', async () => {
+		const primary = source('appmosphere', async () => []);
+		const fallback = source('relay', async () => []);
+		let inFlight = 0;
+		let most = 0;
+		(primary.get as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+			most = Math.max(most, ++inFlight);
+			await new Promise((r) => setTimeout(r, 5));
+			inFlight--;
+			return null;
+		});
+		const cat = new Catalogue(primary, fallback, memoryCache());
+		await Promise.all(Array.from({ length: 20 }, (_, i) => cat.ensure(`at://did:plc:x/ing.dasl.masl/t${i}`)));
+		expect(primary.get).toHaveBeenCalledTimes(20);
+		expect(most).toBe(4);
+	});
+
 	it('does not ask again after a failed lookup', async () => {
 		const primary = source('appmosphere', async () => []);
 		const fallback = source('relay', async () => []);

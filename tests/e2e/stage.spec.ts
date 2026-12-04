@@ -101,16 +101,48 @@ test('visiting a 4th tile evicts the least recent', async ({ page, net }) => {
 	await expect(page.locator('.frame-wrap')).toHaveCount(3);
 });
 
-test('link request shows the address sheet', async ({ page, net }) => {
+test('a link asks first: address shown, Dismiss focused, a hasty press opens nothing', async ({ page, net }) => {
+	await openGallery(page, net, [LINKER, PLAIN]);
+	await liveAt(page, 0);
+	const opened: string[] = [];
+	page.context().on('page', (p) => opened.push(p.url()));
+	const linker = await tileFrame(page, '#out');
+	await linker.locator('#out').click();
+	const prompt = page.getByRole('dialog', { name: 'This tile wants to open a page on example.com' });
+	await expect(prompt).toBeVisible();
+	await expect(prompt.locator('.tile-link-url')).toHaveText('https://example.com/page?x=1');
+	await expect(prompt.getByRole('button', { name: 'Dismiss' })).toBeFocused();
+	// A key already on its way lands on Dismiss.
+	await page.keyboard.press('Enter');
+	await expect(prompt).toBeHidden();
+	// The tile asking again at once gets nothing.
+	await linker.locator('#out').click();
+	await page.waitForTimeout(400);
+	await expect(prompt).toBeHidden();
+	expect(opened).toEqual([]);
+});
+
+test('a link opens after a deliberate press, and its address can be copied', async ({ page, net }) => {
+	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 	await openGallery(page, net, [LINKER, PLAIN]);
 	await liveAt(page, 0);
 	const linker = await tileFrame(page, '#out');
 	await linker.locator('#out').click();
-	const heading = page.getByRole('heading', { name: 'This tile wants to open a link' });
-	await expect(heading).toBeVisible();
-	await expect(page.getByTestId('link-url')).toHaveText('https://example.com/page?x=1');
-	await page.getByRole('button', { name: 'Dismiss' }).click();
-	await expect(heading).toBeHidden();
+	const prompt = page.getByRole('dialog', { name: 'This tile wants to open a page on example.com' });
+	await expect(prompt).toBeVisible();
+	await page.keyboard.press('Tab');
+	await expect(prompt.getByRole('button', { name: 'Copy' })).toBeFocused();
+	await page.waitForTimeout(900);
+	await page.keyboard.press('Enter');
+	await expect(prompt.getByRole('button', { name: 'Copied' })).toBeVisible();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://example.com/page?x=1');
+	await page.keyboard.press('Tab');
+	await expect(prompt.getByRole('link', { name: 'Open example.com' })).toBeFocused();
+	await page.waitForTimeout(900);
+	const popup = page.context().waitForEvent('page');
+	await page.keyboard.press('Enter');
+	await popup;
+	await expect(prompt).toBeHidden();
 });
 
 test("deleted tile record shows 'no longer available' with Remove", async ({ page, net }) => {

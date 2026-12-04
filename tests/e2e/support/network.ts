@@ -35,6 +35,8 @@ export class MockAtNetwork {
 	/** Every XRPC call made to the PDS, for assertions. */
 	readonly calls: { method: string; body?: unknown; params: URLSearchParams }[] = [];
 	appmosphere: (url: URL) => { status: number; body: unknown } | undefined = () => undefined;
+	/** Refuses a PDS method (e.g. a 401 for an ended session) instead of answering it. */
+	refuse: (method: string) => { status: number; error: string } | undefined = () => undefined;
 	#counter = 0;
 
 	constructor(
@@ -139,6 +141,8 @@ export class MockAtNetwork {
 			body = type.includes('json') ? req.postDataJSON() : req.postDataBuffer();
 		}
 		this.calls.push({ method, body, params });
+		const refused = this.refuse(method);
+		if (refused) return xrpcError(route, refused.status, refused.error, 'Refused by the test');
 
 		const uri = (did: string, c: string, r: string) => `at://${did}/${c}/${r}`;
 

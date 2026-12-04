@@ -159,6 +159,20 @@ describe('GalleryStore', () => {
 		expect(store.saveState).toBe('idle');
 	});
 
+	it('a rewrite keeps tiles past the cap and fields it does not know', async () => {
+		const repo = seededRepo();
+		const tiles = Array.from({ length: 501 }, (_, i) => ({ id: `t${i}`, uri: tileUri(`r${i}`), addedAt: T0, pinned: i === 0 }));
+		repo.seed(NSID_PAGE, 'p2', { $type: NSID_PAGE, name: 'Games', tiles, createdAt: T0, updatedAt: T0, note: 'kept' });
+		const store = makeStore(repo);
+		await store.load();
+		expect(pageOf(store.gallery, 'p2')!.tiles).toHaveLength(500);
+		await expect(store.apply(renamePage('p2', 'Play'))).resolves.toBe(true);
+		const v = repo.value<{ tiles: { pinned?: boolean }[]; note: string }>(NSID_PAGE, 'p2')!;
+		expect(v.tiles).toHaveLength(501);
+		expect(v.tiles[0].pinned).toBe(true);
+		expect(v.note).toBe('kept');
+	});
+
 	it('applies the change optimistically before the write lands', async () => {
 		const repo = seededRepo();
 		const store = makeStore(repo);
@@ -234,6 +248,30 @@ describe('GalleryStore', () => {
 		});
 		expect(onAuthExpired).toHaveBeenCalledOnce();
 		expect(store.readOnly).toBe(true);
+	});
+
+	it('auth failure on load marks expired and keeps the cached copy read-only', async () => {
+		const repo = seededRepo();
+		const cache = memoryCache();
+		await makeStore(repo, { cache }).load();
+		repo.readError = new RepoError('auth', 'ExpiredToken', 401);
+		const onAuthExpired = vi.fn();
+		const store = makeStore(repo, { cache, onAuthExpired });
+		await store.load();
+		expect(onAuthExpired).toHaveBeenCalledOnce();
+		expect(store.notice?.kind).toBe('auth-expired');
+		expect(store.loadError).toBeNull();
+		expect(store.readOnly).toBe(true);
+		expect(store.gallery.pages.map((p) => p.rkey)).toEqual(['p1', 'p2']);
+		await expect(store.apply(renamePage('p1', 'X'))).resolves.toBe(false);
+	});
+
+	it('auth failure on load without a cache says to sign in again', async () => {
+		const repo = seededRepo();
+		repo.readError = new RepoError('auth', 'ExpiredToken', 401);
+		const store = makeStore(repo, { onAuthExpired: vi.fn() });
+		await store.load();
+		expect(store.loadError).toBe('Your session has ended. Sign in again to see your gallery.');
 	});
 
 	it('a failed save rolls back with a notice', async () => {

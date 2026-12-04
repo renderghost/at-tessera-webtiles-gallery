@@ -22,6 +22,13 @@ describe('diffWrites', () => {
 		expect(diffWrites(g, renamePage('home', 'Start')(g), T1)).toEqual([]);
 	});
 
+	it('a rewrite puts back what Tessera did not understand', () => {
+		const hidden = [{ id: 'h', uri: 'at://maker.test/ing.dasl.masl/x', addedAt: T0 }, 42];
+		const kept: Page = { ...page('p1', 'Home', [{ ...tile('a'), extra: { pinned: true } }]), keep: { fields: { note: 'kept' }, hiddenRefs: hidden } };
+		const prev: Gallery = { ...persisted(), pages: [kept, page('p2', 'Games')] };
+		expect(diffWrites(prev, renamePage('p1', 'Start')(prev), T1)[0]).toHaveProperty('value', { note: 'kept', $type: P, name: 'Start', tiles: [{ pinned: true, ...tile('a') }, ...hidden], createdAt: T0, updatedAt: T1 });
+	});
+
 	it('first persist creates the page and the gallery', () => {
 		const prev = emptyGallery(DID, 'home', T0);
 		const next = touch(T1, prev)(addTile('home', tile('a'))(prev));

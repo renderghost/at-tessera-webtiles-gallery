@@ -41,17 +41,17 @@ describe('relay source', () => {
 				return json({ repos: [{ did: DID }] });
 			}
 			if (url.pathname === '/xrpc/com.atproto.repo.listRecords') {
-				expect(url.origin).toBe('https://pds.maker.test');
+				expect(url.origin).toBe('https://pds.maker.social');
 				return json({ records: [record, { uri: 'at://x/ing.dasl.masl/bad', cid: 'c', value: { nope: true } }] });
 			}
 			throw new Error(`unexpected ${url}`);
 		});
-		const resolve = vi.fn(async (did: string) => ({ did, handle: 'maker.test', pds: 'https://pds.maker.test' }));
+		const resolve = vi.fn(async (did: string) => ({ did, handle: 'maker.test', pds: 'https://pds.maker.social' }));
 		const tiles = await relaySource(fetchFn as typeof fetch, resolve).all();
 		expect(resolve).toHaveBeenCalledWith(DID);
 		expect(tiles).toHaveLength(1);
 		const blob = (cid: string) =>
-			`https://pds.maker.test/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(DID)}&cid=${cid}`;
+			`https://pds.maker.social/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(DID)}&cid=${cid}`;
 		expect(tiles[0]).toEqual({
 			uri: record.uri,
 			did: DID,
@@ -80,7 +80,7 @@ describe('relay source', () => {
 		});
 		const resolve = vi.fn(async (did: string) => {
 			if (did === 'did:plc:a') throw new Error('nope');
-			return { did, pds: 'https://pds.b.test' };
+			return { did, pds: 'https://pds.b.social' };
 		});
 		await expect(relaySource(fetchFn as typeof fetch, resolve).all()).resolves.toEqual([]);
 	});
@@ -94,9 +94,18 @@ describe('relay source', () => {
 			}
 			throw new Error(`unexpected ${url}`);
 		});
-		const resolve = vi.fn(async (did: string) => ({ did: DID, handle: 'maker.test', pds: 'https://pds.maker.test' }));
+		const resolve = vi.fn(async (did: string) => ({ did: DID, handle: 'maker.test', pds: 'https://pds.maker.social' }));
 		const source = relaySource(fetchFn as typeof fetch, resolve);
 		await expect(source.get('maker.test', '3mdice')).resolves.toMatchObject({ name: 'Dice', did: DID });
 		await expect(source.get('maker.test', 'gone')).resolves.toBeNull();
+	});
+
+	it('never reads from a PDS that is not a public https host', async () => {
+		const fetchFn = vi.fn(async () => json(record));
+		for (const pds of ['http://pds.maker.social', 'https://192.168.1.1', 'https://localhost', 'https://pds.maker.social:8443', 'https://intranet.corp']) {
+			const source = relaySource(fetchFn as typeof fetch, async () => ({ did: DID, handle: 'maker.test', pds }));
+			await expect(source.get(DID, '3mdice')).resolves.toBeNull();
+		}
+		expect(fetchFn).not.toHaveBeenCalled();
 	});
 });

@@ -3,7 +3,8 @@
  * mapping from every way a tile can fail to what its slot shows.
  */
 import { Tile, TileLoadError, TileMothership, type TileErrorEvent } from '@dasl/tile-loader';
-import { ATTileLoader, publicEndpoint } from '@dasl/tile-loader/at';
+import { ATTileLoader } from '@dasl/tile-loader/at';
+import { pdsDestination } from '../at/destinations';
 import { CARTileLoader } from '@dasl/tile-loader/car';
 import { config } from '../config';
 
@@ -52,12 +53,6 @@ const COPY = {
 } as const satisfies Record<string, SlotState>;
 
 let instance: TileMothership | undefined;
-
-/** Which PDS hosts the loader may fetch from: public https only, plus the mock PDS in test builds. */
-function pdsDestination(endpoint: string): string | false {
-	if (import.meta.env.PUBLIC_E2E === '1' && endpoint.replace(/\/$/, '') === 'https://pds.test') return 'https://pds.test';
-	return publicEndpoint(endpoint);
-}
 
 export function mothership(): TileMothership {
 	if (!instance) {

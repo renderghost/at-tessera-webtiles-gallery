@@ -75,6 +75,20 @@ describe('validatePage', () => {
 		expect(out.dropped).toBe(20);
 	});
 
+	it('keeps what it does not understand, for a rewrite to put back', () => {
+		const handleRef = { id: 'h', uri: 'at://maker.test/ing.dasl.masl/9', addedAt: T };
+		const dup = { id: 'a', uri: tileUri('2'), addedAt: T };
+		const out = validatePage(page({ note: 'kept', tiles: [{ id: 'a', uri: tileUri('1'), addedAt: T, pinned: true }, handleRef, dup, 42] }))!;
+		expect(out.page.tiles.map((t) => t.id)).toEqual(['a']);
+		expect(out.keep).toEqual({ fields: { note: 'kept' }, refFields: { a: { pinned: true } }, hiddenRefs: [handleRef, dup, 42] });
+		expect(validatePage(page({ tiles: [{ id: 'a', uri: tileUri('1'), addedAt: T }] }))!.keep).toBeUndefined();
+	});
+
+	it('keeps refs past the cap', () => {
+		const tiles = Array.from({ length: MAX_TILES + 1 }, (_, i) => ({ id: `t${i}`, uri: tileUri(`${i}`), addedAt: T }));
+		expect(validatePage(page({ tiles }))!.keep?.hiddenRefs).toEqual([tiles[MAX_TILES]]);
+	});
+
 	it('tolerates wrong types elsewhere: missing tiles, bad dates, bad labels', () => {
 		const out = validatePage({ name: 'Odd', tiles: 'nope', createdAt: 5 })!;
 		expect(out.page.tiles).toEqual([]);

@@ -2,7 +2,8 @@
 	import { onMount } from 'svelte';
 	import X from 'phosphor-svelte/lib/X';
 	import type { Tile } from '@dasl/tile-loader';
-	import { openInNewTab, tileLinks } from '@dasl/tile-loader/link';
+	import { tileLinks } from '@dasl/tile-loader/link';
+	import { askBeforeOpening } from '#lib/tiles/link-prompt.js';
 	import { tileSize } from '@dasl/tile-loader/size';
 	import type { DirectoryTile } from '#lib/directory/types.js';
 	import { boxFor, type Size } from '#lib/tiles/geometry.js';
@@ -97,7 +98,7 @@
 					apply: (size) => (frameSize = size)
 				});
 				control.request(request.want);
-				links = tileLinks(t, { frame: el, open: (url, req) => (req.activated ? openInNewTab(url) : false) });
+				links = tileLinks(t, { frame: el, open: askBeforeOpening() });
 			},
 			(error) => {
 				if (!stop.signal.aborted) status = stateForLoadError(error);

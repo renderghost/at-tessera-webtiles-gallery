@@ -11,7 +11,7 @@ import { NSID_GALLERY, NSID_PAGE, newTid as makeTid } from '../at/ids';
 import { RepoError, type RecordOf, type RepoReader, type RepoWrite, type RepoWriter } from '../at/repo';
 import { online } from '../util/online.svelte';
 import { diffWrites, GALLERY_RKEY, writeStrategy } from './diff';
-import { buildGallery, emptyGallery, type Gallery } from './model';
+import { buildGallery, emptyGallery, type Gallery, type PageInput } from './model';
 import { touch, type GalleryOp } from './ops';
 import { validateGallery, validatePage, type GalleryRecord, type PageRecord } from './schema';
 
@@ -112,17 +112,22 @@ export class GalleryStore {
 			if (this.notice?.kind === 'offline') this.notice = null;
 			void this.#cache.set(this.#cacheKey, remote).catch(() => {});
 		} catch (err) {
+			const kind = err instanceof RepoError ? err.kind : 'unknown';
+			// A session that has ended is not a gallery that failed: say so, and show the last copy (§8).
+			if (kind === 'auth') this.#expire();
 			const cached = await this.#cache.get<Gallery>(this.#cacheKey).catch(() => undefined);
 			this.readOnly = true;
 			if (cached) {
 				this.#confirmed = cached;
 				this.gallery = cached;
-				this.notice = NOTICES.offlineLoad;
+				if (kind !== 'auth') this.notice = NOTICES.offlineLoad;
 			} else {
 				this.loadError =
-					err instanceof RepoError && err.kind === 'network'
-						? 'You’re offline, and this gallery hasn’t been saved on this device yet.'
-						: 'We couldn’t load this gallery.';
+					kind === 'auth'
+						? 'Your session has ended. Sign in again to see your gallery.'
+						: kind === 'network'
+							? 'You’re offline, and this gallery hasn’t been saved on this device yet.'
+							: 'We couldn’t load this gallery.';
 			}
 		} finally {
 			this.loading = false;
@@ -185,14 +190,18 @@ export class GalleryStore {
 		}
 	}
 
+	#expire(): void {
+		this.#expired = true;
+		this.readOnly = true;
+		this.notice = NOTICES.authExpired;
+		this.#onAuthExpired?.();
+	}
+
 	async #fail(err: unknown): Promise<void> {
 		const kind = err instanceof RepoError ? err.kind : 'unknown';
 		if (kind === 'auth') {
-			this.#expired = true;
-			this.readOnly = true;
 			this.#pending = [];
-			this.notice = NOTICES.authExpired;
-			this.#onAuthExpired?.();
+			this.#expire();
 			return;
 		}
 		if (kind === 'conflict') {
@@ -262,10 +271,10 @@ export class GalleryStore {
 		const galleryValue = galleryRecord ? validateGallery(galleryRecord.value, did) : null;
 		const gallery: RecordOf<GalleryRecord> | null =
 			galleryRecord && galleryValue ? { ...galleryRecord, value: galleryValue } : null;
-		const pages: RecordOf<PageRecord>[] = [];
+		const pages: PageInput[] = [];
 		for (const record of pageRecords) {
 			const valid = validatePage(record.value);
-			if (valid) pages.push({ ...record, value: valid.page });
+			if (valid) pages.push({ ...record, value: valid.page, keep: valid.keep });
 		}
 		return buildGallery(did, gallery, pages, this.#newTid(), this.#now());
 	}

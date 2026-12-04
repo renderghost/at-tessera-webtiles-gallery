@@ -60,7 +60,9 @@ export class FrameHost {
 
 		const shield = document.createElement('div');
 		shield.className = 'frame-shield';
-		Object.assign(shield.style, { position: 'absolute', inset: '0', pointerEvents: 'auto' });
+		// A tint too faint to see, as the loader's own shields use: a block that paints nothing lets a press
+		// on a pointer that hasn't moved go straight to the frame under it (Chromium).
+		Object.assign(shield.style, { position: 'absolute', inset: '0', pointerEvents: 'auto', backgroundColor: 'rgba(127,127,127,0.03)' });
 
 		wrap.appendChild(frame);
 		wrap.appendChild(shield);
