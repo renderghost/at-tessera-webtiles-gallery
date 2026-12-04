@@ -3,8 +3,6 @@ import { ALICE, BOB } from './support/network';
 import { useTestSession } from './support/test-session';
 import { COUNTER, PLAIN, publishTile, seedGallery } from './support/tiles';
 
-// The other suites block the service worker so their mock network sees every request; this one needs it.
-test.use({ serviceWorkers: 'allow' });
 
 test('offline after first visit shows pages and banner', async ({ page, context, net }) => {
 	const counter = await publishTile(net, BOB, COUNTER);
@@ -14,6 +12,8 @@ test('offline after first visit shows pages and banner', async ({ page, context,
 		{ rkey: '3games0000001', name: 'Games', tiles: [] }
 	]);
 	await useTestSession(page, ALICE);
+	// Test builds leave the app's service worker out unless asked: this suite needs it.
+	await page.addInitScript(() => localStorage.setItem('tessera:test-worker', '1'));
 	await page.goto('/');
 	await expect(page.getByTestId('stage')).toBeVisible();
 	// The shell is kept once the worker is in charge of the page.
