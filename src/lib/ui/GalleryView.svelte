@@ -1,4 +1,13 @@
+<script lang="ts" module>
+	/** A tile to glide to once the gallery is in view (after the directory closes). */
+	export interface Reveal {
+		page: string;
+		key: string;
+	}
+</script>
+
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { newTid } from '#lib/at/ids.js';
 	import { catalogueSettled, sharedCatalogue } from '#lib/directory/shared.js';
@@ -19,8 +28,13 @@
 		onOpenDirectory: () => void;
 		/** localStorage key under which the last page and tile are remembered (own gallery only). */
 		rememberAs?: string;
+		/** Told the current page whenever it changes. */
+		onPageChange?: (rkey: string | undefined) => void;
+		/** Glide to this tile, then call onRevealed. */
+		reveal?: Reveal | null;
+		onRevealed?: () => void;
 	}
-	let { store, editable, initialPage, onOpenDirectory, rememberAs }: Props = $props();
+	let { store, editable, initialPage, onOpenDirectory, rememberAs, onPageChange, reveal = null, onRevealed }: Props = $props();
 
 	type Remembered = { page?: string; tile?: string };
 	function recall(): Remembered {
@@ -70,6 +84,29 @@
 		const uris = (page?.tiles ?? []).map((t) => t.uri);
 		void catalogueSettled().then(() => {
 			for (const uri of uris) void catalogue.ensure(uri);
+		});
+	});
+
+	$effect(() => {
+		const rkey = page?.rkey;
+		untrack(() => onPageChange?.(rkey));
+	});
+
+	$effect(() => {
+		const target = reveal;
+		const stage = controller;
+		if (!target || !stage) return;
+		if (page?.rkey !== target.page) {
+			// Land straight on the tile when its page comes in.
+			lastTile.set(target.page, target.key);
+			untrack(() => selectPage(target.page));
+			return;
+		}
+		const index = stage.items.findIndex((it) => it.key === target.key);
+		if (index < 0) return;
+		untrack(() => {
+			stage.goTo(index);
+			onRevealed?.();
 		});
 	});
 

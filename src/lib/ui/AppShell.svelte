@@ -35,7 +35,7 @@
 				title={LABEL[theme.preference]}
 				onclick={() => theme.setPreference(NEXT[theme.preference])}
 			>
-				{#if theme.preference === 'light'}<Sun size={20} />{:else if theme.preference === 'dark'}<Moon size={20} />{:else}<CircleHalf
+				{#if theme.preference === 'light'}<Sun size={20} aria-hidden="true" />{:else if theme.preference === 'dark'}<Moon size={20} aria-hidden="true" />{:else}<CircleHalf aria-hidden="true"
 						size={20}
 					/>{/if}
 			</button>

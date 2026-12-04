@@ -51,7 +51,7 @@
 		{#if editable && onAddPage}
 			<li>
 				<button type="button" class="page add" aria-label="New page" title="New page" onclick={onAddPage}>
-					<Plus size={22} weight="bold" />
+					<Plus size={22} weight="bold" aria-hidden="true" />
 				</button>
 			</li>
 		{/if}

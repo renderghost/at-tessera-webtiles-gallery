@@ -1,6 +1,6 @@
 /**
  * A mock AT Protocol network for end-to-end tests, served through Playwright routing:
- * DNS-over-HTTPS, plc.directory, an in-memory PDS at https://pds.test and appmosphe.re.
+ * DNS-over-HTTPS, plc.directory, an in-memory PDS at https://pds.test, the relay and appmosphe.re.
  * Any other https request is aborted so a test can never reach the real network.
  */
 import type { Page, Route } from '@playwright/test';
@@ -15,6 +15,7 @@ export const ALICE: MockActor = { did: 'did:plc:aliceaaaaaaaaaaaaaaaaaaa', handl
 export const BOB: MockActor = { did: 'did:plc:bobbbbbbbbbbbbbbbbbbbbbb', handle: 'bob.test' };
 
 export const PDS = 'https://pds.test';
+export const RELAY = 'https://relay1.us-east.bsky.network';
 
 type Stored = { cid: string; value: unknown };
 
@@ -82,6 +83,11 @@ export class MockAtNetwork {
 		await this.page.route('**/.well-known/atproto-did', (route) => route.fulfill({ status: 404, body: '' }));
 		await this.page.route('https://plc.directory/**', (route) => this.#plc(route));
 		await this.page.route(`${PDS}/xrpc/**`, (route) => this.#pds(route));
+		await this.page.route(`${RELAY}/xrpc/com.atproto.sync.listReposByCollection**`, (route) => {
+			const nsid = new URL(route.request().url()).searchParams.get('collection') ?? '';
+			const repos = [...this.repos.entries()].filter(([, colls]) => (colls.get(nsid)?.size ?? 0) > 0).map(([did]) => ({ did }));
+			return json(route, { repos });
+		});
 		await this.page.route('https://appmosphe.re/**', (route) => {
 			const answer = this.appmosphere(new URL(route.request().url()));
 			return answer ? json(route, answer.body, answer.status) : json(route, { error: 'NotFound' }, 404);

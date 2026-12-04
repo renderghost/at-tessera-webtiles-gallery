@@ -66,6 +66,49 @@ export async function publishTile(net: MockAtNetwork, actor: MockActor, tile: Fi
 	return tileUri(actor, tile);
 }
 
+export interface Listing {
+	actor: MockActor;
+	tile: FixtureTile;
+	categories?: string[];
+	likeCount?: number;
+	createdAt?: string;
+	description?: string;
+}
+
+/** appmosphe.re's view of a published tile, as its feed and lookup return it. */
+function feedItem(l: Listing) {
+	return {
+		uri: tileUri(l.actor, l.tile),
+		did: l.actor.did,
+		rkey: l.tile.rkey,
+		handle: l.actor.handle,
+		name: l.tile.name,
+		description: l.description ?? null,
+		categories: l.categories ?? [],
+		icon: null,
+		screenshots: [],
+		sizing: l.tile.sizing ?? null,
+		likeCount: l.likeCount ?? 0,
+		createdAt: l.createdAt ?? '2026-11-01T00:00:00.000Z',
+		author: { did: l.actor.did, handle: l.actor.handle }
+	};
+}
+
+/** Serves these tiles as appmosphe.re's feed (one page) and per-tile lookups. */
+export function serveDirectory(net: MockAtNetwork, listings: Listing[]): void {
+	const items = listings.map(feedItem);
+	net.appmosphere = (url) => {
+		if (url.pathname === '/api/feed') return { status: 200, body: { tiles: items, cursor: null } };
+		const m = /^\/api\/tiles\/([^/]+)\/([^/]+)$/.exec(url.pathname);
+		if (m) {
+			const [actor, rkey] = [decodeURIComponent(m[1]), decodeURIComponent(m[2])];
+			const hit = items.find((t) => t.rkey === rkey && (t.did === actor || t.handle === actor));
+			return hit ? { status: 200, body: hit } : { status: 404, body: { error: 'NotFound' } };
+		}
+		return undefined;
+	};
+}
+
 export interface SeedPage {
 	rkey: string;
 	name: string;

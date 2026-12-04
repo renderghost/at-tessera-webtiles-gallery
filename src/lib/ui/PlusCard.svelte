@@ -10,7 +10,7 @@
 </script>
 
 <button type="button" class="plus" class:current aria-label="Add tiles" onclick={onAdd} data-testid="plus-card">
-	<Plus size="34%" weight="light" />
+	<Plus size="34%" weight="light" aria-hidden="true" />
 	{#if hint}<span class="hint">{hint}</span>{/if}
 </button>
 

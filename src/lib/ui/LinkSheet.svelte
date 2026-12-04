@@ -39,8 +39,8 @@
 		<p class="host">{url.host}</p>
 		<p class="url" data-testid="link-url">{url.href}</p>
 		<div class="actions">
-			<button type="button" class="primary" onclick={onOpen}><ArrowSquareOut size={18} /> Open</button>
-			<button type="button" onclick={copy}><Copy size={18} /> {copied ? 'Copied' : 'Copy'}</button>
+			<button type="button" class="primary" onclick={onOpen}><ArrowSquareOut size={18} aria-hidden="true" /> Open</button>
+			<button type="button" onclick={copy}><Copy size={18} aria-hidden="true" /> {copied ? 'Copied' : 'Copy'}</button>
 			<button type="button" onclick={onDismiss}>Dismiss</button>
 		</div>
 	{/if}

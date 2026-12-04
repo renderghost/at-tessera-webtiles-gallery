@@ -1,7 +1,10 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 declare global {
 	namespace App {
-		// interface PageState {}
+		interface PageState {
+			/** Set when the gallery opened the directory, so closing it goes back rather than forward. */
+			fromGallery?: boolean;
+		}
 	}
 }
 

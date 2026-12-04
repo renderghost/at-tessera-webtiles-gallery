@@ -14,6 +14,7 @@
 	--danger-ink: #ffffff;
 	--danger-soft: rgb(196 85 58 / 0.14);
 	--glaze-green: #3e8e6e;
+	--success: #2b6b52; /* glaze green, darkened for AA text */
 	--ochre: #d9a441;
 	--terracotta: #c4553a;
 	--cobalt: #1e3fcf;
@@ -64,6 +65,7 @@
 	--danger: #e5775c;
 	--danger-ink: #0e0e10;
 	--danger-soft: rgb(229 119 92 / 0.16);
+	--success: #6cc7a0;
 	--scrim: rgb(0 0 0 / 0.6);
 	--shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 32px rgb(0 0 0 / 0.45);
 	--shadow-lift: 0 2px 6px rgb(0 0 0 / 0.6), 0 24px 56px rgb(0 0 0 / 0.6);
@@ -140,4 +142,58 @@ dialog {
 
 dialog::backdrop {
 	background: var(--scrim);
+}
+
+/* Shared buttons: .btn with .primary, .secondary or .quiet; .small for compact rows. */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	min-height: var(--target);
+	padding: 0 var(--space-4);
+	border: 0;
+	border-radius: var(--radius-control);
+	background: transparent;
+	font-weight: 600;
+	white-space: nowrap;
+	text-decoration: none;
+	transition:
+		background-color var(--dur-quick) ease,
+		border-color var(--dur-quick) ease,
+		transform var(--dur-quick) ease;
+}
+.btn:active:not(:disabled) {
+	transform: scale(0.97);
+}
+.btn:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+.btn.small {
+	min-height: 36px;
+	padding: 0 var(--space-3);
+	font-size: 0.9rem;
+}
+.btn.primary {
+	background: var(--accent);
+	color: var(--accent-ink);
+}
+.btn.secondary {
+	border: 1.5px solid var(--line);
+	color: var(--ink);
+}
+.btn.secondary:hover:not(:disabled) {
+	border-color: color-mix(in srgb, var(--ink) 40%, var(--line));
+}
+.btn.quiet {
+	color: var(--ink);
+}
+.btn.quiet:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+@media (pointer: coarse) {
+	.btn.small {
+		min-height: var(--target);
+	}
 }
