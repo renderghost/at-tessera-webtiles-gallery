@@ -70,9 +70,13 @@ export function mothership(): TileMothership {
 
 const records = new Map<string, Promise<Tile>>();
 
-/** The tile at an at:// URI (with a DID). Cached for the session; failures are not cached, so retry works. */
-export function loadTileRecord(uri: string): Promise<Tile> {
-	let pending = records.get(uri);
+/**
+ * The tile at an at:// URI (with a DID). Cached for the session under `cacheKey` (the URI unless
+ * given): each gallery entry passes its own key, so copies on different pages run separately.
+ * Failures are not cached, so retry works.
+ */
+export function loadTileRecord(uri: string, cacheKey: string = uri): Promise<Tile> {
+	let pending = records.get(cacheKey);
 	if (!pending) {
 		pending = mothership()
 			.loadTile(uri, {})
@@ -80,15 +84,15 @@ export function loadTileRecord(uri: string): Promise<Tile> {
 				if (!tile) throw new TileLoadError('record-invalid', `${uri} is not a tile`);
 				return tile;
 			});
-		pending.catch(() => records.delete(uri));
-		records.set(uri, pending);
+		pending.catch(() => records.delete(cacheKey));
+		records.set(cacheKey, pending);
 	}
 	return pending;
 }
 
 /** Drops a cached tile so the next load fetches the author's current record. */
-export function forgetTile(uri: string): void {
-	records.delete(uri);
+export function forgetTile(cacheKey: string): void {
+	records.delete(cacheKey);
 }
 
 /** A tile from a .tile file's bytes (uploads and their preview); every block is checked against its CID. */

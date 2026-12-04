@@ -38,8 +38,9 @@ export interface StageOptions {
 	pool?: LivePool;
 	host: () => FrameHost | null;
 	reducedMotion: () => boolean;
-	loadTile?: (uri: string) => Promise<StageTile>;
-	forget?: (uri: string) => void;
+	/** Loads the tile for one gallery entry: each entry runs its own copy (spec §5.3). */
+	loadTile?: (uri: string, key: string) => Promise<StageTile>;
+	forget?: (key: string) => void;
 	/** Wires size negotiation and links to a freshly mounted frame; returns its clean-up. */
 	attach?: (tile: StageTile, frame: HTMLIFrameElement, item: StageItem) => (() => void) | void;
 	now?: () => number;
@@ -81,6 +82,7 @@ export class StageController {
 	items = $state.raw<StageItem[]>([]);
 	index = $state(0);
 	position = $state(0);
+	/** Slot states, by entry key. */
 	states = $state<Record<string, SlotState>>({});
 	/** Names from running tiles' manifests, for items the directory doesn't know. */
 	titles = $state<Record<string, string>>({});
@@ -88,7 +90,7 @@ export class StageController {
 	sizings = $state<Record<string, MaslSizing>>({});
 	/** Bumped whenever a frame is mounted or unmounted, so the view re-places frames. */
 	mounts = $state(0);
-	/** Each live frame's negotiated size. */
+	/** Each live frame's negotiated size, by entry key. */
 	frameSizes = $state<Record<string, Size>>({});
 	/** Slots after the items: the `+` card. */
 	trailing = $state(0);
@@ -99,8 +101,8 @@ export class StageController {
 	#pool: LivePool;
 	#host: () => FrameHost | null;
 	#reducedMotion: () => boolean;
-	#load: (uri: string) => Promise<StageTile>;
-	#forget: (uri: string) => void;
+	#load: (uri: string, key: string) => Promise<StageTile>;
+	#forget: (key: string) => void;
 	#attach: StageOptions['attach'];
 	#now: () => number;
 	#raf: (cb: FrameRequestCallback) => number;
@@ -142,8 +144,14 @@ export class StageController {
 		return this.#dragging;
 	}
 
-	stateOf(uri: string): SlotState {
-		return this.states[uri] ?? IDLE;
+	/** What to call an item: its label or directory name, else its running manifest's name. */
+	nameOf(item: StageItem): string {
+		return item.name || this.titles[item.uri] || 'Untitled tile';
+	}
+
+	/** A slot's state, by gallery entry key. */
+	stateOf(key: string): SlotState {
+		return this.states[key] ?? IDLE;
 	}
 
 	/**
@@ -250,27 +258,26 @@ export class StageController {
 	retry(key: string): void {
 		const item = this.items.find((it) => it.key === key);
 		if (!item) return;
-		const { uri } = item;
-		const entry = this.#live.get(uri);
-		this.#teardown(uri);
-		this.#forget(uri);
-		this.states[uri] = IDLE;
+		const entry = this.#live.get(key);
+		this.#teardown(key);
+		this.#forget(key);
+		this.states[key] = IDLE;
 		const closed = entry?.tile ? entry.tile.close().catch(() => false) : Promise.resolve(true);
 		void closed.then(() => {
-			if (this.current?.uri === uri && !this.#live.has(uri)) this.settle();
+			if (this.current?.key === key && !this.#live.has(key)) this.settle();
 		});
 	}
 
 	/** Closes every live tile (the stage is going away). */
 	destroy(): void {
 		this.#stop();
-		for (const uri of [...this.#live.keys()]) this.#evict(uri);
+		for (const key of [...this.#live.keys()]) this.#evict(key);
 	}
 
-	setFrameSize(uri: string, size: Size): void {
-		const prev = this.frameSizes[uri];
+	setFrameSize(key: string, size: Size): void {
+		const prev = this.frameSizes[key];
 		if (prev && prev.width === size.width && prev.height === size.height) return;
-		this.frameSizes[uri] = { width: size.width, height: size.height };
+		this.frameSizes[key] = { width: size.width, height: size.height };
 	}
 
 	#clamp(i: number): number {
@@ -306,67 +313,67 @@ export class StageController {
 	}
 
 	#start(item: StageItem): void {
-		const { uri } = item;
+		const { uri, key } = item;
 		if (this.#unsupported) {
-			this.states[uri] = UNSUPPORTED_STATE;
+			this.states[key] = UNSUPPORTED_STATE;
 			return;
 		}
-		if (!this.#live.has(uri) && this.stateOf(uri).kind === 'error') return; // waits for retry
-		for (const evicted of this.#pool.touch(uri)) if (evicted !== uri) this.#evict(evicted);
-		if (this.#live.has(uri)) return;
+		if (!this.#live.has(key) && this.stateOf(key).kind === 'error') return; // waits for retry
+		for (const evicted of this.#pool.touch(key)) if (evicted !== key) this.#evict(evicted);
+		if (this.#live.has(key)) return;
 		const entry: Live = { tile: null, ac: new AbortController() };
-		this.#live.set(uri, entry);
-		this.states[uri] = LOADING;
-		this.#load(uri).then(
+		this.#live.set(key, entry);
+		this.states[key] = LOADING;
+		this.#load(uri, key).then(
 			(tile) => {
-				if (this.#live.get(uri) !== entry) return;
+				if (this.#live.get(key) !== entry) return;
 				const host = this.#host();
-				if (!host) return void this.#teardown(uri);
+				if (!host) return void this.#teardown(key);
 				entry.tile = tile;
 				const name = tile.manifest?.name;
 				if (name && !this.titles[uri]) this.titles[uri] = name;
 				const sizing = tile.manifest?.sizing;
 				if (sizing && !this.sizings[uri]) this.sizings[uri] = sizing;
 				const signal = entry.ac.signal;
-				tile.addEventListener('load', () => (this.states[uri] = LIVE), { signal });
-				tile.addEventListener('error', (ev) => (this.states[uri] = stateForTileError(ev)), { signal });
-				tile.addEventListener('stopped', (ev) => (this.states[uri] = stateForTileError(ev)), { signal });
+				tile.addEventListener('load', () => (this.states[key] = LIVE), { signal });
+				tile.addEventListener('error', (ev) => (this.states[key] = stateForTileError(ev)), { signal });
+				tile.addEventListener('stopped', (ev) => (this.states[key] = stateForTileError(ev)), { signal });
 				const frame = tile.renderContent();
-				host.mount(uri, frame, item.name || name || 'Tile');
+				host.mount(key, frame, item.name || name || 'Tile');
 				this.mounts++;
 				const cleanup = this.#attach?.(tile, frame, item);
 				if (cleanup) entry.cleanup = cleanup;
 			},
 			(error: unknown) => {
-				if (this.#live.get(uri) !== entry) return;
-				this.#live.delete(uri);
-				this.#pool.delete(uri);
-				this.states[uri] = stateForLoadError(error);
+				if (this.#live.get(key) !== entry) return;
+				this.#live.delete(key);
+				this.#pool.delete(key);
+				this.states[key] = stateForLoadError(error);
 			}
 		);
 	}
 
 	/** Takes a live tile's frame down without closing it. */
-	#teardown(uri: string): void {
-		const entry = this.#live.get(uri);
+	#teardown(key: string): void {
+		const entry = this.#live.get(key);
 		if (!entry) return;
-		this.#live.delete(uri);
+		this.#live.delete(key);
 		entry.ac.abort();
 		try {
 			entry.cleanup?.();
 		} catch {
 			// a clean-up that throws still leaves the frame to be removed
 		}
-		this.#host()?.unmount(uri);
+		this.#host()?.unmount(key);
 		this.mounts++;
-		delete this.frameSizes[uri];
+		delete this.frameSizes[key];
 	}
 
-	#evict(uri: string): void {
-		const entry = this.#live.get(uri);
-		this.#pool.delete(uri);
-		this.#teardown(uri);
+	#evict(key: string): void {
+		const entry = this.#live.get(key);
+		this.#pool.delete(key);
+		this.#teardown(key);
 		void entry?.tile?.close().catch(() => false);
-		this.states[uri] = IDLE;
+		this.states[key] = IDLE;
 	}
 }

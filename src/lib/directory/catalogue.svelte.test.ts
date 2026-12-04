@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Catalogue } from './catalogue';
+import { Catalogue } from './catalogue.svelte';
 import type { DirectorySource, DirectoryTile } from './types';
 
 function tile(over: Partial<DirectoryTile> & { name: string }): DirectoryTile {
@@ -129,5 +129,47 @@ describe('Catalogue', () => {
 		const cat = new Catalogue(primary, relay, memoryCache());
 		await expect(cat.get('maker.test', 'dice')).resolves.toBe(TILES[0]);
 		expect(primary.get).toHaveBeenCalledWith('maker.test', 'dice');
+	});
+});
+
+describe('Catalogue.byUri', () => {
+	it('finds a known tile by its at:// URI, and nothing for an unknown one', async () => {
+		const cat = new Catalogue(source('appmosphere', async () => TILES), source('relay', async () => []), memoryCache());
+		expect(cat.byUri(TILES[1].uri)).toBeUndefined();
+		await cat.refresh();
+		expect(cat.byUri(TILES[1].uri)?.name).toBe('Galaga');
+		expect(cat.byUri('at://did:plc:x/ing.dasl.masl/nope')).toBeUndefined();
+	});
+});
+
+describe('Catalogue.ensure', () => {
+	it('looks up a tile the feed does not list, once, and remembers it', async () => {
+		const extra = tile({ name: 'Hidden gem', rkey: 'gem', did: 'did:plc:gem' });
+		extra.uri = 'at://did:plc:gem/ing.dasl.masl/gem';
+		const primary = source('appmosphere', async () => TILES);
+		const fallback = source('relay', async () => []);
+		(fallback.get as ReturnType<typeof vi.fn>).mockImplementation(async () => extra);
+		const cat = new Catalogue(primary, fallback, memoryCache());
+		await cat.refresh();
+
+		await cat.ensure(TILES[0].uri);
+		expect(primary.get).not.toHaveBeenCalled();
+
+		await Promise.all([cat.ensure(extra.uri), cat.ensure(extra.uri)]);
+		expect(primary.get).toHaveBeenCalledTimes(1);
+		expect(primary.get).toHaveBeenCalledWith('did:plc:gem', 'gem');
+		expect(cat.byUri(extra.uri)?.name).toBe('Hidden gem');
+	});
+
+	it('does not ask again after a failed lookup', async () => {
+		const primary = source('appmosphere', async () => []);
+		const fallback = source('relay', async () => []);
+		(fallback.get as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('offline'));
+		const cat = new Catalogue(primary, fallback, memoryCache());
+		const uri = 'at://did:plc:x/ing.dasl.masl/missing';
+		await cat.ensure(uri);
+		await cat.ensure(uri);
+		expect(fallback.get).toHaveBeenCalledTimes(1);
+		expect(cat.byUri(uri)).toBeUndefined();
 	});
 });

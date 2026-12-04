@@ -1,5 +1,7 @@
 /** Every known tile, from the best source available, with search, filters and sort. */
 import { get as idbGet, set as idbSet } from 'idb-keyval';
+import { SvelteMap } from 'svelte/reactivity';
+import { parseAtUri } from '../at/ids';
 import type { CatalogueQuery, DirectorySource, DirectoryTile } from './types';
 
 export interface CatalogueCache {
@@ -24,9 +26,13 @@ function rank(tile: DirectoryTile, needle: string): number {
 }
 
 export class Catalogue {
-	tiles: DirectoryTile[] = [];
-	source: 'appmosphere' | 'relay' | 'cache' | 'none' = 'none';
-	error: string | null = null;
+	tiles = $state.raw<DirectoryTile[]>([]);
+	source = $state<'appmosphere' | 'relay' | 'cache' | 'none'>('none');
+	error = $state<string | null>(null);
+	#index: { for: DirectoryTile[]; map: Map<string, DirectoryTile> } | null = null;
+	/** Tiles looked up one by one because the feed doesn't list them. */
+	#extra = new SvelteMap<string, DirectoryTile>();
+	#asked = new Map<string, Promise<void>>();
 
 	constructor(
 		private primary: DirectorySource,
@@ -88,6 +94,32 @@ export class Catalogue {
 			/* try the fallback */
 		}
 		return this.fallback.get(actor, rkey);
+	}
+
+	/** A known tile by its at:// URI (reactive: reads `tiles`). */
+	byUri(uri: string): DirectoryTile | undefined {
+		const tiles = this.tiles;
+		if (this.#index?.for !== tiles) this.#index = { for: tiles, map: new Map(tiles.map((t) => [t.uri, t])) };
+		return this.#index.map.get(uri) ?? this.#extra.get(uri);
+	}
+
+	/** Makes sure a tile the feed doesn't list is known, if its record can be read; asks once per session. */
+	ensure(uri: string): Promise<void> {
+		if (this.byUri(uri)) return Promise.resolve();
+		let pending = this.#asked.get(uri);
+		if (!pending) {
+			const parts = parseAtUri(uri);
+			pending = parts
+				? this.get(parts.did, parts.rkey).then(
+						(found) => {
+							if (found) this.#extra.set(uri, found);
+						},
+						() => {}
+					)
+				: Promise.resolve();
+			this.#asked.set(uri, pending);
+		}
+		return pending;
 	}
 
 	query(q: CatalogueQuery): DirectoryTile[] {

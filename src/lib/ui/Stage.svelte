@@ -72,13 +72,13 @@
 	const fallbackAspect = $derived(zone.width / zone.height);
 
 	const sizingOf = (item: StageItem) => item.sizing ?? stage.sizings[item.uri];
-	const nameOf = (item: StageItem) => item.name || stage.titles[item.uri] || 'Untitled tile';
+	const nameOf = (item: StageItem) => stage.nameOf(item);
 	/** The shape to offer a tile: declared, else from screenshots, else the safe zone's. */
 	const requestAspect = (item: StageItem) =>
 		aspectOf({ sizing: sizingOf(item), screenshots: item.preview?.screenshots }, fallbackAspect);
 	const aspectFor = (item: StageItem) =>
 		aspectOf(
-			{ sizing: sizingOf(item), screenshots: item.preview?.screenshots, settled: stage.frameSizes[item.uri] },
+			{ sizing: sizingOf(item), screenshots: item.preview?.screenshots, settled: stage.frameSizes[item.key] },
 			fallbackAspect
 		);
 
@@ -130,13 +130,10 @@
 		lastIndex = i;
 	});
 
-	/** The slot (nearest the strip's position) showing `uri`, if any on this page. */
-	function slotFor(uri: string, lay: SlotLayout[]): SlotLayout | undefined {
-		let best: SlotLayout | undefined;
-		stage.items.forEach((it, i) => {
-			if (it.uri === uri && lay[i] && (!best || lay[i].distance < best.distance)) best = lay[i];
-		});
-		return best;
+	/** The slot of the entry `key`, if it is on this page. */
+	function slotFor(key: string, lay: SlotLayout[]): SlotLayout | undefined {
+		const i = stage.items.findIndex((it) => it.key === key);
+		return i < 0 ? undefined : lay[i];
 	}
 
 	// Every frame of the persistent layer goes on its slot, every frame of the strip's motion.
@@ -145,17 +142,17 @@
 		void stage.mounts;
 		const lay = layout;
 		const atRest = Math.abs(stage.position - stage.index) < 0.001;
-		for (const uri of host.keys()) {
-			const slot = slotFor(uri, lay);
+		for (const key of host.keys()) {
+			const slot = slotFor(key, lay);
 			const item = slot ? stage.items[slot.index] : undefined;
 			if (!slot || !item) {
-				host.place(uri, { x: -10000, y: -10000, width: 1, height: 1, scale: 1, frameWidth: 1, frameHeight: 1, visible: false, interactive: false, dim: true });
+				host.place(key, { x: -10000, y: -10000, width: 1, height: 1, scale: 1, frameWidth: 1, frameHeight: 1, visible: false, interactive: false, dim: true });
 				continue;
 			}
 			const shown = { width: slot.width * slot.scale, height: slot.height * slot.scale };
-			const frame = stage.frameSizes[uri] ?? frameRequest({ width: slot.width, height: slot.height }, sizingOf(item)).want;
-			const state = stage.stateOf(uri);
-			host.place(uri, {
+			const frame = stage.frameSizes[key] ?? frameRequest({ width: slot.width, height: slot.height }, sizingOf(item)).want;
+			const state = stage.stateOf(key);
+			host.place(key, {
 				x: slot.x,
 				y: slot.y,
 				width: shown.width,
@@ -184,24 +181,24 @@
 
 	function attach(tile: StageTile, frame: HTMLIFrameElement, item: StageItem) {
 		const t = tile as unknown as Tile;
-		const uri = item.uri;
+		const key = item.key;
 		const req = frameRequest(boxFor(requestAspect(item), zone), sizingOf(item));
 		const control = tileSize(t, frame, {
 			width: 'tile',
 			limits: req.limits,
 			column: frame.parentElement ?? undefined,
-			apply: (size) => stage.setFrameSize(uri, size)
+			apply: (size) => stage.setFrameSize(key, size)
 		});
 		control.request(req.want);
 		const links = tileLinks(t, {
 			frame,
 			open: (url, request) => (request.activated ? askLink(url) : false)
 		});
-		sizeControls.set(uri, { item, control });
+		sizeControls.set(key, { item, control });
 		return () => {
 			control.stop();
 			links.stop();
-			sizeControls.delete(uri);
+			sizeControls.delete(key);
 		};
 	}
 
@@ -265,7 +262,7 @@
 			case 'Enter': {
 				if (active && active !== document.body && active !== root) return;
 				const item = stage.current;
-				const frame = item && stage.stateOf(item.uri).kind === 'live' ? host?.frameOf(item.uri) : undefined;
+				const frame = item && stage.stateOf(item.key).kind === 'live' ? host?.frameOf(item.key) : undefined;
 				if (!frame) return;
 				frame.focus();
 				break;
@@ -400,13 +397,13 @@
 					style:opacity={slotOpacity(l)}
 					data-testid={item ? 'slot' : 'plus-slot'}
 					data-key={item?.key}
-					data-state={item ? stage.stateOf(item.uri).kind : undefined}
+					data-state={item ? stage.stateOf(item.key).kind : undefined}
 				>
 					{#if item}
 						<SlotPreview
 							{item}
 							name={nameOf(item)}
-							status={stage.stateOf(item.uri)}
+							status={stage.stateOf(item.key)}
 							aspect={l.width / l.height}
 							onAction={(action) => act(item, action)}
 						/>

@@ -31,7 +31,7 @@ async function liveAt(page: Page, index: number) {
 
 /** Takes the keyboard back from a tile, as a click outside it does. */
 async function focusTessera(page: Page) {
-	await page.getByTestId('account-handle').click();
+	await page.getByRole('banner').click({ position: { x: 4, y: 4 } });
 }
 
 test('centre tile runs', async ({ page, net }) => {

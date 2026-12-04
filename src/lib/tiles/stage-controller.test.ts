@@ -28,16 +28,16 @@ function fakeHost() {
 
 const item = (key: string): StageItem => ({ key, uri: `at://did:plc:x/ing.dasl.masl/${key}`, name: key.toUpperCase(), preview: null });
 
-function setup(n = 5, opts: { load?: (uri: string) => Promise<StageTile> } = {}) {
+function setup(n = 5, opts: { load?: (uri: string, key: string) => Promise<StageTile> } = {}) {
 	const tiles = new Map<string, FakeTile>();
 	const host = fakeHost();
 	let clock = 0;
 	const frames: FrameRequestCallback[] = [];
 	const load = vi.fn(
 		opts.load ??
-			(async (uri: string) => {
-				const t = tiles.get(uri) ?? new FakeTile();
-				tiles.set(uri, t);
+			(async (_uri: string, key: string) => {
+				const t = tiles.get(key) ?? new FakeTile();
+				tiles.set(key, t);
 				return t;
 			})
 	);
@@ -108,14 +108,14 @@ describe('StageController', () => {
 			stage.goTo(i, { animate: false });
 			await flush();
 		}
-		expect(host.keys()).toEqual([items[1].uri, items[2].uri, items[3].uri]);
-		expect(host.unmount).toHaveBeenCalledWith(items[0].uri);
-		expect(tiles.get(items[0].uri)!.close).toHaveBeenCalledTimes(1);
-		expect(tiles.get(items[1].uri)!.close).not.toHaveBeenCalled();
-		expect(stage.states[items[0].uri]).toEqual({ kind: 'idle' });
-		expect(stage.states[items[3].uri]).toEqual({ kind: 'loading' });
-		tiles.get(items[3].uri)!.dispatchEvent(new Event('load'));
-		expect(stage.states[items[3].uri]).toEqual({ kind: 'live' });
+		expect(host.keys()).toEqual([items[1].key, items[2].key, items[3].key]);
+		expect(host.unmount).toHaveBeenCalledWith(items[0].key);
+		expect(tiles.get(items[0].key)!.close).toHaveBeenCalledTimes(1);
+		expect(tiles.get(items[1].key)!.close).not.toHaveBeenCalled();
+		expect(stage.states[items[0].key]).toEqual({ kind: 'idle' });
+		expect(stage.states[items[3].key]).toEqual({ kind: 'loading' });
+		tiles.get(items[3].key)!.dispatchEvent(new Event('load'));
+		expect(stage.states[items[3].key]).toEqual({ kind: 'live' });
 	});
 
 	it('returning to a live tile does not render it again', async () => {
@@ -124,7 +124,21 @@ describe('StageController', () => {
 			stage.goTo(i, { animate: false });
 			await flush();
 		}
-		expect(tiles.get(items[0].uri)!.renders).toBe(1);
+		expect(tiles.get(items[0].key)!.renders).toBe(1);
+	});
+
+	it('runs the same tile on two pages in two frames, one per entry', async () => {
+		const { stage, host, load, flush } = setup(0);
+		const shared = 'at://did:plc:x/ing.dasl.masl/same';
+		stage.setItems([{ key: 'home-1', uri: shared, name: 'Same', preview: null }], null);
+		await flush();
+		stage.setItems([{ key: 'games-1', uri: shared, name: 'Same', preview: null }], null);
+		await flush();
+		expect(host.keys()).toEqual(['home-1', 'games-1']);
+		expect(load).toHaveBeenCalledWith(shared, 'home-1');
+		expect(load).toHaveBeenCalledWith(shared, 'games-1');
+		expect(stage.states['home-1']).toEqual({ kind: 'loading' });
+		expect(stage.states['games-1']).toEqual({ kind: 'loading' });
 	});
 
 	it('setItems keeps current key when reordered', () => {
@@ -164,23 +178,23 @@ describe('StageController', () => {
 		});
 		stage.goTo(0, { animate: false });
 		await flush();
-		expect(stage.states[items[0].uri]).toMatchObject({ kind: 'error', reason: 'missing', action: 'remove' });
+		expect(stage.states[items[0].key]).toMatchObject({ kind: 'error', reason: 'missing', action: 'remove' });
 	});
 
 	it('a tile error offers retry, and retry renders the tile again', async () => {
 		const { stage, tiles, items, host, flush } = setup(2);
 		stage.goTo(0, { animate: false });
 		await flush();
-		const tile = tiles.get(items[0].uri)!;
+		const tile = tiles.get(items[0].key)!;
 		tile.dispatchEvent(Object.assign(new Event('error'), { reason: 'timeout' }));
-		expect(stage.states[items[0].uri]).toMatchObject({ kind: 'error', reason: 'timeout', action: 'retry' });
+		expect(stage.states[items[0].key]).toMatchObject({ kind: 'error', reason: 'timeout', action: 'retry' });
 		stage.retry(items[0].key);
 		await flush();
 		await flush();
 		expect(tile.close).toHaveBeenCalledTimes(1);
 		expect(tile.renders).toBe(2);
 		expect(host.mount).toHaveBeenCalledTimes(2);
-		expect(stage.states[items[0].uri]).toEqual({ kind: 'loading' });
+		expect(stage.states[items[0].key]).toEqual({ kind: 'loading' });
 	});
 
 	it('wheel steps once per gesture', () => {
@@ -210,5 +224,16 @@ describe('StageController.setItems', () => {
 		expect(stage.position).toBe(mid);
 		tick();
 		expect(stage.position).toBeGreaterThan(mid);
+	});
+});
+
+describe('StageController.nameOf', () => {
+	it('prefers the item name, then the running manifest name', async () => {
+		const { stage, items, flush } = setup(2);
+		expect(stage.nameOf({ ...items[0], name: 'Mine' })).toBe('Mine');
+		expect(stage.nameOf({ ...items[1], name: '' })).toBe('Untitled tile');
+		stage.goTo(0, { animate: false });
+		await flush();
+		expect(stage.nameOf({ ...items[0], name: '' })).toBe('Fake');
 	});
 });
