@@ -17,6 +17,8 @@ Tessera is an installable, offline-capable web app. It runs at **[tessera.render
 
 Tessera has no server of its own: it is a static site that talks to your PDS (with AT OAuth), to the network's identity services, to [appmosphe.re](https://appmosphe.re) for the directory, and to the tile loading server.
 
+On the sign-in page, what you type in the handle field (from the second character, without the `@`) is sent to Bluesky's public AppView to suggest matching accounts. The suggestions are only a help: any handle typed in full signs in, suggested or not.
+
 Anyone can see a gallery at `/@handle`, and a single page of it at `/@handle/page-key`, without signing in.
 
 ## Development
@@ -58,6 +60,7 @@ Every setting has a production default. Override any of them at build time with 
 | `PUBLIC_RELAY_URL` | `https://relay1.us-east.bsky.network` | Relay crawled for tiles when appmosphe.re is unavailable |
 | `PUBLIC_PLC_URL` | `https://plc.directory` | DID PLC directory |
 | `PUBLIC_DOH_URL` | `https://cloudflare-dns.com/dns-query` | DNS-over-HTTPS resolver for handles |
+| `PUBLIC_TYPEAHEAD_URL` | `https://public.api.bsky.app` | Public AppView that suggests accounts as a handle is typed on sign-in |
 
 `PUBLIC_E2E=1` is for test builds only: it replaces OAuth with a test session and keeps the service worker out of the way unless a test asks for it. Never set it on a deployment.
 

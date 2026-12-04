@@ -15,6 +15,8 @@ export const config = {
 	relayUrl: trimSlash(import.meta.env.PUBLIC_RELAY_URL || 'https://relay1.us-east.bsky.network'),
 	plcUrl: trimSlash(import.meta.env.PUBLIC_PLC_URL || 'https://plc.directory'),
 	dohUrl: import.meta.env.PUBLIC_DOH_URL || 'https://cloudflare-dns.com/dns-query',
+	/** Public AppView answering account typeahead on sign-in; no session needed. */
+	typeaheadUrl: trimSlash(import.meta.env.PUBLIC_TYPEAHEAD_URL || 'https://public.api.bsky.app'),
 	oauthClientId: import.meta.env.PUBLIC_OAUTH_CLIENT_ID || '',
 	oauthRedirectUri: import.meta.env.PUBLIC_OAUTH_REDIRECT_URI || '',
 	oauthScope:

@@ -72,6 +72,15 @@ for (const scheme of ['light', 'dark'] as const) {
 			expect(await violations(page)).toEqual([]);
 		});
 
+		test('sign-in with account suggestions open', async ({ page, net }) => {
+			void net;
+			await page.goto('/');
+			await page.getByRole('combobox', { name: 'Your handle' }).pressSequentially('ali');
+			await expect(page.getByRole('option', { name: /alice\.test/ })).toBeVisible();
+			await page.keyboard.press('ArrowDown');
+			expect(await violations(page)).toEqual([]);
+		});
+
 		test('gallery in edit mode', async ({ page, net }, info) => {
 			test.skip(info.project.name !== 'desktop', 'edit mode is a pointer-and-keyboard mode; phones hold to edit');
 			await openGallery(page, net);
@@ -171,7 +180,7 @@ test('keyboard only: rename a page', async ({ page, net }) => {
 /** Every control on screen smaller than 44 × 44 px, named. */
 async function smallTargets(page: Page, within = 'body'): Promise<string[]> {
 	return page.locator(within).evaluate((root) => {
-		const controls = root.querySelectorAll<HTMLElement>('button, a[href], input:not([type="hidden"]), select, [role="tab"], [role="menuitem"], [role="gridcell"], label.btn');
+		const controls = root.querySelectorAll<HTMLElement>('button, a[href], input:not([type="hidden"]), select, [role="tab"], [role="menuitem"], [role="gridcell"], [role="option"], label.btn');
 		const small: string[] = [];
 		for (const el of controls) {
 			if (el.closest('[inert], [hidden], .visually-hidden') || el.classList.contains('visually-hidden')) continue;
@@ -195,6 +204,15 @@ test('touch targets are at least 44 px on a phone', async ({ page, net }, info) 
 	const sheet = await organise(page);
 	await sheet.getByRole('button', { name: 'Tiles on Home' }).click();
 	expect(await smallTargets(page, 'dialog[open]')).toEqual([]);
+});
+
+test('account suggestions are at least 44 px on a phone', async ({ page, net }, info) => {
+	test.skip(info.project.name !== 'iphone', 'a phone');
+	void net;
+	await page.goto('/');
+	await page.getByRole('combobox', { name: 'Your handle' }).pressSequentially('al');
+	await expect(page.getByRole('option').first()).toBeVisible();
+	expect(await smallTargets(page, 'form.signin')).toEqual([]);
 });
 
 test('touch targets are at least 44 px in edit mode on a wide screen (a tablet)', async ({ page, net }, info) => {

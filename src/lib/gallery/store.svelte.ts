@@ -18,7 +18,7 @@ import { validateGallery, validatePage, type GalleryRecord, type PageRecord } fr
 export type SaveState = 'idle' | 'saving' | 'error';
 
 export interface GalleryNotice {
-	kind: 'conflict-reloaded' | 'save-failed' | 'auth-expired' | 'offline';
+	kind: 'conflict-reloaded' | 'save-failed' | 'auth-expired' | 'offline' | 'unreachable';
 	message: string;
 }
 
@@ -36,14 +36,20 @@ export interface GalleryStoreOptions {
 	newTid?: () => string;
 	cache?: GalleryCache;
 	isOnline?: () => boolean;
+	/** Runs `fn` after `ms` (tests pass their own clock). */
+	schedule?: (fn: () => void, ms: number) => void;
 }
+
+/** Waits before each new try at a gallery that wouldn't load while online; the last repeats. */
+const RETRY_MS = [2000, 5000, 15000, 30000, 60000];
 
 export const NOTICES = {
 	conflict: { kind: 'conflict-reloaded', message: 'Changed on another device. We’ve reloaded your gallery.' },
 	saveFailed: { kind: 'save-failed', message: 'Couldn’t save. Check your connection and try again.' },
 	authExpired: { kind: 'auth-expired', message: 'Your session has ended. Sign in again to keep editing.' },
 	offlineEdit: { kind: 'offline', message: 'You’re offline. Changes can’t be saved right now.' },
-	offlineLoad: { kind: 'offline', message: 'You’re offline. Showing your last saved gallery.' }
+	offlineLoad: { kind: 'offline', message: 'You’re offline. Showing your last saved gallery.' },
+	unreachableLoad: { kind: 'unreachable', message: 'Couldn’t reach your server. Showing your last saved gallery, and trying again.' }
 } as const satisfies Record<string, GalleryNotice>;
 
 const idbCache: GalleryCache = {
@@ -71,6 +77,10 @@ export class GalleryStore {
 	#newTid: () => string;
 	#cache: GalleryCache;
 	#isOnline: () => boolean;
+	#schedule: (fn: () => void, ms: number) => void;
+	#tries = 0;
+	#retrying = false;
+	#disposed = false;
 
 	#confirmed: Gallery;
 	#pending: Pending[] = [];
@@ -88,6 +98,7 @@ export class GalleryStore {
 		this.#newTid = opts.newTid ?? makeTid;
 		this.#cache = opts.cache ?? idbCache;
 		this.#isOnline = opts.isOnline ?? (() => online.current);
+		this.#schedule = opts.schedule ?? ((fn, ms) => void setTimeout(fn, ms));
 		this.#confirmed = emptyGallery(this.#reader.did, this.#newTid(), this.#now());
 		this.gallery = this.#confirmed;
 	}
@@ -110,7 +121,8 @@ export class GalleryStore {
 			this.gallery = remote;
 			this.readOnly = !this.#writer || this.#expired;
 			this.loadError = null;
-			if (this.notice?.kind === 'offline') this.notice = null;
+			this.#tries = 0;
+			if (this.notice?.kind === 'offline' || this.notice?.kind === 'unreachable') this.notice = null;
 			void this.#cache.set(this.#cacheKey, remote).catch(() => {});
 		} catch (err) {
 			const kind = err instanceof RepoError ? err.kind : 'unknown';
@@ -121,7 +133,7 @@ export class GalleryStore {
 			if (cached) {
 				this.#confirmed = cached;
 				this.gallery = cached;
-				if (kind !== 'auth') this.notice = NOTICES.offlineLoad;
+				if (kind !== 'auth') this.notice = this.#isOnline() ? NOTICES.unreachableLoad : NOTICES.offlineLoad;
 			} else {
 				this.loadError =
 					kind === 'auth'
@@ -130,9 +142,27 @@ export class GalleryStore {
 							? 'You’re offline, and this gallery hasn’t been saved on this device yet.'
 							: 'We couldn’t load this gallery.';
 			}
+			// Online but unanswered (a server blip, a network still waking up): try again, waiting longer
+			// each time. Offline, coming back online reloads instead (the home layout).
+			if (kind !== 'auth' && this.#isOnline()) this.#retry();
 		} finally {
 			this.loading = false;
 		}
+	}
+
+	#retry(): void {
+		if (this.#retrying) return;
+		this.#retrying = true;
+		const ms = RETRY_MS[Math.min(this.#tries++, RETRY_MS.length - 1)];
+		this.#schedule(() => {
+			this.#retrying = false;
+			if (!this.#disposed) void this.load({ quiet: true });
+		}, ms);
+	}
+
+	/** Stops any further tries: the store has been replaced (another account, or signed out). */
+	dispose(): void {
+		this.#disposed = true;
 	}
 
 	dismissNotice(): void {

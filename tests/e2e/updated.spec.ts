@@ -52,3 +52,22 @@ test('an update the person hasn’t looked at stays news', async ({ page, net })
 	await live(page);
 	await expect(dots(page).first()).toBeVisible();
 });
+
+test('a changed tile says so before it’s opened', async ({ page, net }, info) => {
+	const counter = await publishTile(net, BOB, COUNTER);
+	const plain = await publishTile(net, BOB, PLAIN);
+	seedGallery(net, ALICE, [{ rkey: '3home00000001', name: 'Home', tiles: [counter, plain] }]);
+	await useTestSession(page, ALICE);
+	await page.goto('/');
+	await live(page);
+	// Both are on record as seen, though only Counter was opened.
+	await expect.poll(() => net.calls.filter((c) => c.method === 'com.atproto.repo.getRecord' && c.params.get('rkey') === PLAIN.rkey).length).toBeGreaterThan(0);
+	await page.waitForTimeout(500);
+
+	await publishTile(net, BOB, { ...PLAIN, html: PLAIN.html.replace('Nothing to see', 'Something new') });
+	await page.reload();
+	await live(page);
+	await expect(page.getByTestId('stage')).toHaveAttribute('data-index', '0');
+	if (info.project.name === 'desktop') await expect(page.getByRole('tab', { name: 'Plain', exact: true })).toHaveAccessibleDescription('Updated');
+	else await expect(page.locator('.dot.updated')).toHaveCount(1);
+});

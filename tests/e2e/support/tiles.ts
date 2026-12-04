@@ -73,6 +73,7 @@ export interface Listing {
 	likeCount?: number;
 	createdAt?: string;
 	description?: string;
+	icon?: string;
 }
 
 /** appmosphe.re's view of a published tile, as its feed and lookup return it. */
@@ -85,7 +86,7 @@ function feedItem(l: Listing) {
 		name: l.tile.name,
 		description: l.description ?? null,
 		categories: l.categories ?? [],
-		icon: null,
+		icon: l.icon ?? null,
 		screenshots: [],
 		sizing: l.tile.sizing ?? null,
 		likeCount: l.likeCount ?? 0,

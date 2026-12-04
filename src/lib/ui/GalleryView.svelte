@@ -3,6 +3,8 @@
 	export interface Reveal {
 		page: string;
 		key: string;
+		/** Its author just published a new version: run that, not the copy already loaded. */
+		reload?: boolean;
 	}
 </script>
 
@@ -157,6 +159,7 @@
 		const index = stage.items.findIndex((it) => it.key === target.key);
 		if (index < 0) return;
 		untrack(() => {
+			if (target.reload) stage.reload(stage.items[index].uri);
 			stage.goTo(index);
 			onRevealed?.();
 		});
