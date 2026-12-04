@@ -5,12 +5,7 @@ Tessera is a static site. Vercel builds and hosts it; Cloudflare holds the DNS f
 ## 1. Create the Vercel project
 
 1. In Vercel, **Add New… → Project** and import this repository.
-2. Settings:
-   - **Framework preset:** SvelteKit
-   - **Build command:** `npm run build` (the default)
-   - **Output directory:** `build`
-   - **Install command:** `npm install` (the default)
-   - **Node.js version:** 22.x or later
+2. Settings: leave the build settings as Vercel shows them. `vercel.json` overrides them: no framework preset, build with `npm run build`, serve the `build` folder. (Vercel can't detect SvelteKit 3, whose config lives in `vite.config.ts`. Without these overrides it falls back to "Other" and fails with "No Output Directory named 'public' found".) Set **Node.js version** to 22.x or later.
 3. Environment variables: none are needed. Every setting defaults to production values (see the README's Configuration table). Never set `PUBLIC_E2E` here.
 4. Deploy. The first deployment gets a `*.vercel.app` address; check it loads before adding the domain.
 
