@@ -34,7 +34,7 @@
 </script>
 
 <article class="card" aria-labelledby="{id}-name">
-	<button type="button" class="media" class:plain={!background} style:background aria-label="Preview {tile.name}" onclick={onPreview}>
+	<button type="button" class="media" class:plain={!background} style:background onclick={onPreview}>
 		{#if preview.kind === 'screenshot' && !failed}
 			<img class="shot" src={preview.url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={() => (failed = true)} />
 		{:else if preview.kind === 'icon' && !failed}
@@ -42,7 +42,7 @@
 		{:else}
 			<span class="glyph" aria-hidden="true">{glyph}</span>
 		{/if}
-		<span class="pill" aria-hidden="true"><Play size={14} weight="fill" /> Preview</span>
+		<span class="pill"><Play size={14} weight="fill" aria-hidden="true" /> Preview<span class="visually-hidden"> {tile.name}</span></span>
 	</button>
 
 	<div class="body">
