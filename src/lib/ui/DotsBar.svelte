@@ -71,7 +71,8 @@
 	{#if count > 1 && count <= MAX_DOTS}
 		<div class="dots" aria-hidden="true">
 			{#each { length: count } as _, i (i)}
-				<span class="dot" class:current={i === controller.index} class:plus={i >= controller.items.length}></span>
+				{@const item = controller.items[i]}
+				<span class="dot" class:current={i === controller.index} class:plus={!item} class:updated={!!item && controller.isUpdated(item)}></span>
 			{/each}
 		</div>
 	{:else if count > MAX_DOTS}
@@ -83,7 +84,9 @@
 			<InlineEdit value={controller.nameOf(current)} label="Tile name" onCommit={(name) => onRenamed?.(key, name)} onCancel={() => onRenamed?.(key, undefined)} />
 		</div>
 	{:else}
-		<div class="name" data-testid="dots-name" bind:this={nameEl}>{label}</div>
+		<div class="name" data-testid="dots-name" bind:this={nameEl}>
+			{label}{#if current && controller.isUpdated(current)}<span class="visually-hidden">, updated</span><span class="updated" data-testid="updated-dot" aria-hidden="true"></span>{/if}
+		</div>
 	{/if}
 </div>
 
@@ -115,6 +118,18 @@
 	.dot.current {
 		width: 20px;
 		background: var(--ink);
+	}
+	.dot.updated {
+		background: var(--accent);
+	}
+	.updated {
+		display: inline-block;
+		width: 7px;
+		height: 7px;
+		margin-inline-start: var(--space-2);
+		border-radius: 50%;
+		background: var(--accent);
+		vertical-align: middle;
 	}
 	.dot.plus {
 		background: transparent;

@@ -30,6 +30,8 @@ export interface StageItem {
 /** What the stage needs of a loaded tile (a `Tile` from @dasl/tile-loader). */
 export interface StageTile extends EventTarget {
 	readonly manifest?: { name?: string; sizing?: MaslSizing };
+	/** The CID of its manifest alone: changes when its author publishes a new version. */
+	readonly manifestCid?: string;
 	renderContent(height?: number): HTMLIFrameElement;
 	close(): Promise<boolean>;
 }
@@ -49,6 +51,11 @@ export interface StageOptions {
 	durationMs?: number;
 	/** The browser can't run tiles: every slot says so instead of loading. */
 	unsupported?: boolean;
+	/** Which version of each tile this device has seen (a SeenStore), for the "updated" dots. */
+	seen?: {
+		observe(uri: string, manifestCid: string): Promise<boolean>;
+		acknowledge(uri: string): Promise<void>;
+	};
 }
 
 interface Live {
@@ -92,6 +99,8 @@ export class StageController {
 	mounts = $state(0);
 	/** Each live frame's negotiated size, by entry key. */
 	frameSizes = $state<Record<string, Size>>({});
+	/** Tiles changed by their author since this device last looked, by URI (§5.6). */
+	updated = $state<Record<string, true>>({});
 	/** Slots after the items: the `+` card. */
 	trailing = $state(0);
 	/** Pixels between adjacent slot centres; the view keeps it current. */
@@ -109,6 +118,7 @@ export class StageController {
 	#cancelRaf: (id: number) => void;
 	#duration: number;
 	#unsupported: boolean;
+	#seen: StageOptions['seen'];
 
 	#live = new Map<string, Live>();
 	#tracker = new DragTracker();
@@ -130,6 +140,7 @@ export class StageController {
 		this.#cancelRaf = opts.cancelRaf ?? ((id) => cancelAnimationFrame(id));
 		this.#duration = opts.durationMs ?? 350;
 		this.#unsupported = opts.unsupported ?? false;
+		this.#seen = opts.seen;
 	}
 
 	get count(): number {
@@ -145,6 +156,18 @@ export class StageController {
 	}
 
 	/** What to call an item: its label or directory name, else its running manifest's name. */
+	/** Whether its author has changed it since this device last looked. */
+	isUpdated(item: StageItem): boolean {
+		return this.updated[item.uri] === true;
+	}
+
+	/** The person has looked at it: the change is no longer news, here or on the next visit. */
+	acknowledge(uri: string): void {
+		if (!this.updated[uri]) return;
+		delete this.updated[uri];
+		void this.#seen?.acknowledge(uri).catch(() => undefined);
+	}
+
 	nameOf(item: StageItem): string {
 		return item.name || this.titles[item.uri] || 'Untitled tile';
 	}
@@ -339,6 +362,12 @@ export class StageController {
 				if (name && !this.titles[uri]) this.titles[uri] = name;
 				const sizing = tile.manifest?.sizing;
 				if (sizing && !this.sizings[uri]) this.sizings[uri] = sizing;
+				const manifestCid = tile.manifestCid;
+				if (manifestCid && this.#seen)
+					this.#seen.observe(uri, manifestCid).then(
+						(changed) => changed && (this.updated[uri] = true),
+						() => undefined
+					);
 				const signal = entry.ac.signal;
 				tile.addEventListener('load', () => (this.states[key] = LIVE), { signal });
 				tile.addEventListener('error', (ev) => (this.states[key] = stateForTileError(ev)), { signal });

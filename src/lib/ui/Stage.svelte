@@ -8,6 +8,7 @@
 	import { boxFor, layoutStrip, safeZone, type SlotLayout } from '#lib/tiles/geometry.js';
 	import { browserSupported, type SlotAction, type SlotState } from '#lib/tiles/runtime.js';
 	import { aspectOf, frameRequest, frameScale } from '#lib/tiles/sizing.js';
+	import { SeenStore } from '#lib/tiles/seen.js';
 	import { StageController, type StageItem, type StageTile } from '#lib/tiles/stage-controller.svelte.js';
 	import FocusHint from './FocusHint.svelte';
 	import PlusCard from './PlusCard.svelte';
@@ -72,7 +73,8 @@
 		host: () => host,
 		reducedMotion: () => reduced?.matches ?? false,
 		unsupported: !browserSupported(),
-		attach
+		attach,
+		seen: new SeenStore()
 	});
 	controller = stage;
 	stage.onVerticalSwipe = (step) => onPageStep?.(step);
@@ -127,6 +129,16 @@
 	$effect(() => {
 		const i = stage.index;
 		untrack(() => onIndexChange?.(i, stage.items[i]));
+	});
+
+	// An updated tile is news until it has been the current tile, running, for 2 s (§5.6).
+	const SEEN_AFTER_MS = 2000;
+	$effect(() => {
+		const item = stage.items[stage.index];
+		if (!item || !stage.isUpdated(item) || stage.stateOf(item.key).kind !== 'live') return;
+		const uri = item.uri;
+		const timer = setTimeout(() => stage.acknowledge(uri), SEEN_AFTER_MS);
+		return () => clearTimeout(timer);
 	});
 
 	// Reduced motion: the strip jumps, so the new view fades in instead.

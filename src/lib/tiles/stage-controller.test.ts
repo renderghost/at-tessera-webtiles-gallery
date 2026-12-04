@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TileLoadError } from '@dasl/tile-loader';
 import { LivePool } from './pool';
-import { StageController, type StageItem, type StageTile } from './stage-controller.svelte';
+import { StageController, type StageItem, type StageOptions, type StageTile } from './stage-controller.svelte';
 import type { FrameHost } from './frame-host';
 
 class FakeTile extends EventTarget implements StageTile {
@@ -28,7 +28,7 @@ function fakeHost() {
 
 const item = (key: string): StageItem => ({ key, uri: `at://did:plc:x/ing.dasl.masl/${key}`, name: key.toUpperCase(), preview: null });
 
-function setup(n = 5, opts: { load?: (uri: string, key: string) => Promise<StageTile> } = {}) {
+function setup(n = 5, opts: { load?: (uri: string, key: string) => Promise<StageTile>; seen?: StageOptions['seen'] } = {}) {
 	const tiles = new Map<string, FakeTile>();
 	const host = fakeHost();
 	let clock = 0;
@@ -52,7 +52,8 @@ function setup(n = 5, opts: { load?: (uri: string, key: string) => Promise<Stage
 			frames.push(cb);
 			return frames.length;
 		},
-		cancelRaf: () => {}
+		cancelRaf: () => {},
+		seen: opts.seen
 	});
 	const items = Array.from({ length: n }, (_, i) => item(`t${i}`));
 	stage.setItems(items);
@@ -248,5 +249,45 @@ describe('StageController.nameOf', () => {
 		stage.goTo(0, { animate: false });
 		await flush();
 		expect(stage.nameOf({ ...items[0], name: '' })).toBe('Fake');
+	});
+});
+
+describe('StageController.updated', () => {
+	function seenFake(changed: Set<string>) {
+		const observed: [string, string][] = [];
+		const acknowledged: string[] = [];
+		return {
+			observed,
+			acknowledged,
+			observe: vi.fn(async (uri: string, cid: string) => (observed.push([uri, cid]), changed.has(uri))),
+			acknowledge: vi.fn(async (uri: string) => void acknowledged.push(uri))
+		};
+	}
+	const withCid = (cid: string | undefined) => async () => Object.assign(new FakeTile(), { manifestCid: cid });
+
+	it('a loaded tile whose manifest changed is marked updated, by URI, until acknowledged', async () => {
+		const seen = seenFake(new Set([item('t0').uri]));
+		const { stage, items, flush } = setup(2, { seen, load: withCid('bafyNew') });
+		stage.goTo(0, { animate: false });
+		await flush();
+		await flush();
+		expect(seen.observed).toContainEqual([items[0].uri, 'bafyNew']);
+		expect(stage.isUpdated(items[0])).toBe(true);
+		expect(stage.isUpdated(items[1])).toBe(false);
+
+		stage.acknowledge(items[0].uri);
+		expect(stage.isUpdated(items[0])).toBe(false);
+		expect(seen.acknowledged).toEqual([items[0].uri]);
+		// Nothing to acknowledge twice.
+		stage.acknowledge(items[0].uri);
+		expect(seen.acknowledged).toEqual([items[0].uri]);
+	});
+
+	it('a tile with no manifest CID is not looked up', async () => {
+		const seen = seenFake(new Set());
+		const { stage, flush } = setup(1, { seen, load: withCid(undefined) });
+		stage.goTo(0, { animate: false });
+		await flush();
+		expect(seen.observe).not.toHaveBeenCalled();
 	});
 });

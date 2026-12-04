@@ -34,6 +34,7 @@
 		editing = false,
 		onRemove
 	}: Props = $props();
+	const uid = $props.id();
 
 	let list = $state<HTMLElement>();
 	const items = $derived(controller.items);
@@ -128,6 +129,8 @@
 		{/each}
 	</ul>
 {:else if items.length}
+	<!-- Said after an updated tile's name, which stays as it is for voice control. -->
+	<span id="{uid}-updated" hidden>Updated</span>
 	<div
 		class="tabs"
 		role="tablist"
@@ -160,6 +163,7 @@
 				data-tab={i}
 				data-sort-id={item.key}
 				aria-selected={selected}
+				aria-describedby={controller.isUpdated(item) ? `${uid}-updated` : undefined}
 				aria-haspopup={editable && onMenu ? 'menu' : undefined}
 				tabindex={selected || (controller.index >= items.length && i === 0) ? 0 : -1}
 				onclick={() => select(i)}
@@ -175,6 +179,7 @@
 					<span class="glyph" aria-hidden="true">◆</span>
 				{/if}
 				<span class="name">{controller.nameOf(item)}</span>
+				{#if controller.isUpdated(item)}<span class="updated" data-testid="updated-dot" aria-hidden="true"></span>{/if}
 			</button>
 			{/if}
 		{/each}
@@ -189,6 +194,14 @@
 		overflow-x: auto;
 		scrollbar-width: none;
 		mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+	}
+	.updated {
+		flex: none;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--accent);
+		box-shadow: 0 0 0 2px var(--surface);
 	}
 	.tab {
 		flex: none;
