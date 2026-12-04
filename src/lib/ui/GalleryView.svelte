@@ -12,7 +12,7 @@
 	import { newTid } from '#lib/at/ids.js';
 	import { catalogueSettled, sharedCatalogue } from '#lib/directory/shared.js';
 	import { homePage } from '#lib/gallery/model.js';
-	import { addPage, deletePage, removeTile, renamePage } from '#lib/gallery/ops.js';
+	import { addPage, deletePage, removeTile, renamePage, setPageEmoji } from '#lib/gallery/ops.js';
 	import type { GalleryStore } from '#lib/gallery/store.svelte.js';
 	import type { StageController, StageItem } from '#lib/tiles/stage-controller.svelte.js';
 	import { announce } from '#lib/util/announce.svelte.js';
@@ -176,6 +176,12 @@
 		if (await store.apply(renamePage(rkey, name))) announce(`Renamed page to ${name}`);
 	}
 
+	async function setEmoji(rkey: string, emoji: string | undefined) {
+		const target = pages.find((p) => p.rkey === rkey);
+		if (!target || !(await store.apply(setPageEmoji(rkey, emoji)))) return;
+		announce(emoji ? `${target.name} now shows ${emoji}` : `Removed the emoji from ${target.name}`);
+	}
+
 	let deleting = $state<{ name: string; tiles: number } | null>(null);
 	let confirmDelete = $state<ConfirmDialog>();
 
@@ -225,6 +231,7 @@
 			onAddPage={editable ? newPage : undefined}
 			onRename={editable ? renamePageTo : undefined}
 			onDelete={editable ? removePage : undefined}
+			onEmoji={editable ? setEmoji : undefined}
 			bind:renaming
 		/>
 	{/if}
@@ -271,6 +278,7 @@
 			onAddPage={editable ? newPage : undefined}
 			onRename={editable ? renamePageTo : undefined}
 			onDelete={editable ? removePage : undefined}
+			onEmoji={editable ? setEmoji : undefined}
 			bind:renaming
 		/>
 	{/if}

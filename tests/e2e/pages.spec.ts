@@ -79,7 +79,7 @@ test('delete page confirms with tile count', async ({ page, net }) => {
 	await pageButton(page, 'Games').click();
 	await pageButton(page, 'Games').click({ button: 'right' });
 	const menu = page.getByRole('menu');
-	await expect(menu.getByRole('menuitem')).toHaveText(['Rename', 'Delete page']);
+	await expect(menu.getByRole('menuitem')).toHaveText(['Rename', 'Emoji', 'Delete page']);
 	await menu.getByRole('menuitem', { name: 'Delete page' }).click();
 	const confirm = page.getByRole('dialog', { name: 'Delete ‘Games’ and its 2 tiles?' });
 	await expect(confirm).toBeVisible();
@@ -119,6 +119,9 @@ test('the page menu works from the keyboard', async ({ page, net }) => {
 	const menu = page.getByRole('menu');
 	await expect(menu.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
 	await page.keyboard.press('ArrowDown');
+	await expect(menu.getByRole('menuitem', { name: 'Emoji' })).toBeFocused();
+	await page.keyboard.press('ArrowUp');
+	await page.keyboard.press('ArrowUp');
 	await expect(menu.getByRole('menuitem', { name: 'Delete page' })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(menu).toBeHidden();
@@ -148,4 +151,35 @@ test('long-press on a page opens its menu', async ({ page, net }, info) => {
 	await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Rename' })).toBeVisible();
 	// The long-press didn't also select the page.
 	await expect(pageButton(page, 'Home')).toHaveAttribute('aria-current', 'page');
+});
+
+test('set page emoji shows in rail', async ({ page, net }) => {
+	await seed(net, [
+		{ rkey: '3home00000001', name: 'Home', tiles: 1 },
+		{ rkey: '3games0000001', name: 'Games', tiles: 0 }
+	]);
+	await open(page);
+	await expect(pageButton(page, 'Games')).toHaveText('G');
+	await pageButton(page, 'Games').click({ button: 'right' });
+	await page.getByRole('menuitem', { name: 'Emoji' }).click();
+	const picker = page.getByRole('dialog', { name: 'Choose an emoji for Games' });
+	await expect(picker).toBeVisible();
+	await picker.getByRole('searchbox', { name: 'Search emoji' }).fill('game');
+	await picker.getByRole('gridcell', { name: 'video game' }).click();
+	await expect(picker).toBeHidden();
+	await expect(pageButton(page, 'Games')).toHaveText('🎮');
+	await expect(pageButton(page, 'Games')).toBeFocused();
+	await expect.poll(() => (net.record(ALICE.did, PAGE, '3games0000001')?.value as { emoji?: string }).emoji).toBe('🎮');
+
+	// Recents remember it; the grid answers to arrow keys; Remove clears it.
+	await pageButton(page, 'Games').click({ button: 'right' });
+	await page.getByRole('menuitem', { name: 'Emoji' }).click();
+	await expect(picker.getByRole('grid', { name: 'Recently used' }).getByRole('gridcell', { name: 'video game' })).toBeVisible();
+	await picker.getByRole('searchbox', { name: 'Search emoji' }).press('ArrowDown');
+	await expect(picker.getByRole('gridcell').first()).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(picker.getByRole('gridcell').nth(1)).toBeFocused();
+	await picker.getByRole('button', { name: 'Remove emoji' }).click();
+	await expect(pageButton(page, 'Games')).toHaveText('G');
+	await expect.poll(() => (net.record(ALICE.did, PAGE, '3games0000001')?.value as { emoji?: string }).emoji).toBeUndefined();
 });

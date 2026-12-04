@@ -1,12 +1,14 @@
 <script lang="ts">
 	import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
 	import Plus from 'phosphor-svelte/lib/Plus';
+	import Smiley from 'phosphor-svelte/lib/Smiley';
 	import Trash from 'phosphor-svelte/lib/Trash';
 	import { WheelStepper } from '#lib/tiles/gestures.js';
 	import { graphemes } from '#lib/util/graphemes.js';
 	import { LongPress } from '#lib/util/long-press.js';
 	import type { Page } from '#lib/gallery/model.js';
 	import ContextMenu, { type MenuItem } from './ContextMenu.svelte';
+	import EmojiPicker from './EmojiPicker.svelte';
 	import InlineEdit from './InlineEdit.svelte';
 
 	interface Props {
@@ -20,6 +22,7 @@
 		onAddPage?: () => void;
 		onRename?: (rkey: string, name: string) => void;
 		onDelete?: (rkey: string) => void;
+		onEmoji?: (rkey: string, emoji: string | undefined) => void;
 		/** The page whose name is being edited inline (the shell sets it after adding a page). */
 		renaming?: string | null;
 	}
@@ -33,6 +36,7 @@
 		onAddPage,
 		onRename,
 		onDelete,
+		onEmoji,
 		renaming = $bindable(null)
 	}: Props = $props();
 
@@ -50,6 +54,7 @@
 		if (!rkey) return [];
 		return [
 			{ label: 'Rename', icon: PencilSimple, action: () => startRename(rkey) },
+			...(onEmoji ? [{ label: 'Emoji', icon: Smiley, action: () => startEmoji(rkey) }] : []),
 			...(onDelete ? [{ label: 'Delete page', icon: Trash, danger: true, action: () => onDelete(rkey) }] : [])
 		];
 	});
@@ -75,6 +80,20 @@
 			? { left: Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, innerWidth - width - 8)), bottom: innerHeight - rect.top + 8 }
 			: { left: rect.right + 8, top: rect.top + rect.height / 2 - 20 };
 	});
+
+	let picking = $state<{ rkey: string; x: number; y: number } | null>(null);
+	const pickingPage = $derived(picking ? pages.find((p) => p.rkey === picking!.rkey) : undefined);
+
+	function startEmoji(rkey: string) {
+		const rect = buttons[rkey]?.getBoundingClientRect();
+		if (!rect) return;
+		picking = horizontal ? { rkey, x: rect.left, y: rect.top - 428 } : { rkey, x: rect.right + 8, y: rect.top };
+	}
+
+	function endEmoji(rkey: string) {
+		picking = null;
+		buttons[rkey]?.focus();
+	}
 
 	function endRename(rkey: string, byKey: boolean, name?: string) {
 		renaming = null;
@@ -174,6 +193,18 @@
 
 {#if menu && menuPage}
 	<ContextMenu items={menuItems} label="{menuPage.name} page" x={menu.x} y={menu.y} onClose={closeMenu} />
+{/if}
+
+{#if picking && pickingPage}
+	{@const rkey = pickingPage.rkey}
+	<EmojiPicker
+		value={pickingPage.emoji}
+		target={pickingPage.name}
+		x={picking.x}
+		y={picking.y}
+		onPick={(emoji) => onEmoji?.(rkey, emoji)}
+		onClose={() => endEmoji(rkey)}
+	/>
 {/if}
 
 <style>
