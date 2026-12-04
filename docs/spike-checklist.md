@@ -41,12 +41,20 @@ It runs one public tile (Minesweeper, `at://did:plc:izttpdp3l6vss5crelt5kcux/ing
 4. Tessera opens in its own window. Run checks 1–8 again. Check 1 must read `standalone`.
 5. Check that the window's title bar uses Tessera's colour in light and dark mode.
 
+## On a gallery (every device)
+
+These need a signed-in gallery with at least three tiles on a page, one of them interactive (Minesweeper or a counter). Run them in the tab and once installed.
+
+9. **Enter goes into the tile.** Click an empty part of the page (not a tile), then press **Enter**. The tile in the middle takes the keyboard: press an arrow or a letter and the tile responds, and Tessera does not change tile. This is the one most likely to fail in Safari, where focusing a frame from script may not move the keyboard into it. If it fails, note whether clicking into the tile first works.
+10. **A tap on a neighbour brings it to the middle.** Without dragging, tap the partly visible tile to the right of the current one. It glides to the middle, and the tap doesn't also act on the tile itself (no square opens, no counter goes up). Then tap it again: now the tap reaches the tile.
+11. **⌥ and the arrows.** With a hardware keyboard, press **⌥→**: the tile in front moves one place right and stays in front. **⌥↓** moves the page down the rail. With VoiceOver on, each move is read out ("Moved Minesweeper to position 2 of 5").
+
 ## Recording results
 
 For each device and mode (tab, installed), note:
 
 - the browser line from the Display list
-- pass or fail for checks 1–8, with a sentence on any failure (which frame, which scale, what happened)
+- pass or fail for checks 1–11, with a sentence on any failure (which frame, which scale, what happened)
 - whether sign-in opened in-app or in a separate browser, and where it returned to.
 
 Failures in checks 4–6 at 0.6× or 1.6× change the stage design (spec §6.3), so report those first.

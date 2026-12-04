@@ -50,6 +50,8 @@
 	}
 
 	function onkeydown(e: KeyboardEvent, i: number) {
+		// ⌥ and an arrow moves the tile itself: the stage's to answer.
+		if (e.altKey || e.ctrlKey || e.metaKey) return;
 		const last = items.length - 1;
 		const to =
 			e.key === 'ArrowRight' ? Math.min(i + 1, last) : e.key === 'ArrowLeft' ? Math.max(i - 1, 0) : e.key === 'Home' ? 0 : e.key === 'End' ? last : -1;

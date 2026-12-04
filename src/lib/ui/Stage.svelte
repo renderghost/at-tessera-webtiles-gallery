@@ -25,6 +25,10 @@
 		onIndexChange?: (index: number, item: StageItem | undefined) => void;
 		onPageStep?: (step: 1 | -1) => void;
 		onRemove?: (item: StageItem) => void;
+		/** ⌥←/⌥→: move the tile in front of you one place (§5.4). */
+		onReorder?: (step: 1 | -1) => void;
+		/** ⌥↑/⌥↓: move the page you're on one place. */
+		onPageReorder?: (step: 1 | -1) => void;
 		/** Every entry in the gallery, on any page: a live tile whose entry has gone is closed. */
 		keep?: ReadonlySet<string>;
 		/** Exposes the controller to the shell (tab strip, dots). */
@@ -42,6 +46,8 @@
 		onIndexChange,
 		onPageStep,
 		onRemove,
+		onReorder,
+		onPageReorder,
 		keep,
 		controller = $bindable()
 	}: Props = $props();
@@ -227,11 +233,26 @@
 		return el.matches('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 	}
 
+	/** ⌥ and an arrow: reorder rather than move. True when it was one. */
+	function reorderKey(e: KeyboardEvent): boolean {
+		if (e.shiftKey) return false;
+		const tile = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+		const page = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+		if (tile && onReorder) onReorder(tile);
+		else if (page && onPageReorder) onPageReorder(page);
+		else return false;
+		return true;
+	}
+
 	function onkeydown(e: KeyboardEvent) {
-		if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+		if (e.defaultPrevented || e.ctrlKey || e.metaKey) return;
 		if (document.querySelector('dialog[open]')) return;
 		const active = document.activeElement;
 		if (busyElement(active)) return;
+		if (e.altKey) {
+			if (reorderKey(e)) e.preventDefault();
+			return;
+		}
 		switch (e.key) {
 			case 'ArrowRight':
 				stage.next();

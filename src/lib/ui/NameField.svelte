@@ -17,15 +17,18 @@
 	let { value, label, maxGraphemes = 64, onCommit, onfocus }: Props = $props();
 
 	let input = $state<HTMLInputElement>();
+	/** Typed over and not yet saved or undone. */
+	let editing = false;
 
-	// Follow the saved name, except while someone is typing over it.
+	// Follow the saved name (a rename refused and rolled back included), except mid-edit.
 	$effect(() => {
 		const next = value;
-		if (input && document.activeElement !== input) input.value = next;
+		if (input && !editing) input.value = next;
 	});
 
 	function commit() {
 		if (!input) return;
+		editing = false;
 		const next = input.value.trim();
 		if (next && next !== value) onCommit(next);
 		else input.value = value;
@@ -33,6 +36,7 @@
 
 	function oninput() {
 		if (!input) return;
+		editing = true;
 		const clipped = truncateGraphemes(input.value, maxGraphemes);
 		if (clipped !== input.value) input.value = clipped;
 	}
@@ -40,8 +44,10 @@
 	function onkeydown(e: KeyboardEvent) {
 		if (!input) return;
 		if (e.key === 'Enter') commit();
-		else if (e.key === 'Escape') input.value = value;
-		else return;
+		else if (e.key === 'Escape') {
+			editing = false;
+			input.value = value;
+		} else return;
 		// Neither key reaches a dialog behind the field: Enter saves, Escape undoes, nothing closes.
 		e.preventDefault();
 		e.stopPropagation();

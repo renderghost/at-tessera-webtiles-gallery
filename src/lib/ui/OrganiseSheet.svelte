@@ -9,6 +9,7 @@
 	import type { Page, TileEntry } from '#lib/gallery/model.js';
 	import { announce } from '#lib/util/announce.svelte.js';
 	import { graphemes } from '#lib/util/graphemes.js';
+	import Announcer from './Announcer.svelte';
 	import EmojiPicker from './EmojiPicker.svelte';
 	import MovePageMenu from './MovePageMenu.svelte';
 	import NameField from './NameField.svelte';
@@ -330,6 +331,8 @@
 		{/each}
 	</ul>
 
+	<Announcer scoped />
+
 	<!-- Inside the dialog: anything outside a modal dialog sits beneath it. -->
 	{#if moving?.tile}
 		{@const anchor = moving}
@@ -385,7 +388,7 @@
 		display: none;
 	}
 	.sheet::backdrop {
-		background: color-mix(in srgb, #000 32%, transparent);
+		background: var(--scrim);
 	}
 	@keyframes sheet-in {
 		from {

@@ -7,7 +7,7 @@
 </script>
 
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { newTid } from '#lib/at/ids.js';
 	import { catalogueSettled, sharedCatalogue } from '#lib/directory/shared.js';
@@ -30,6 +30,7 @@
 		setTileEmoji
 	} from '#lib/gallery/ops.js';
 	import type { TileEntry } from '#lib/gallery/model.js';
+	import type { GalleryOp } from '#lib/gallery/ops.js';
 	import type { GalleryStore } from '#lib/gallery/store.svelte.js';
 	import type { StageController, StageItem } from '#lib/tiles/stage-controller.svelte.js';
 	import { announce } from '#lib/util/announce.svelte.js';
@@ -197,17 +198,44 @@
 	}
 
 	let announcedOnce = false;
+	let inFront: string | undefined;
 	function onIndexChange(index: number, item: StageItem | undefined) {
 		remember(item?.key);
+		// The same tile at a new position was moved, and the move says so itself.
+		const same = item?.key === inFront && item !== undefined;
+		inFront = item?.key;
 		if (!announcedOnce) {
 			announcedOnce = true;
 			return;
 		}
+		if (same) return;
 		const total = items.length;
 		announce(item && controller ? `${controller.nameOf(item)}, ${index + 1} of ${total}` : 'Add tiles');
 	}
 
 	let renaming = $state<string | null>(null);
+
+	/**
+	 * Applies an edit and says so as soon as it shows, not when the save comes back: keyboard moves
+	 * come faster than saves, and the last thing said should be the last thing done. `onShown` runs
+	 * at the same moment. An edit that's refused, or changes nothing, says nothing.
+	 */
+	async function applyAndSay(op: GalleryOp, message: string, onShown?: () => void): Promise<boolean> {
+		const before = store.gallery;
+		const saving = store.apply(op);
+		const shown = store.gallery !== before;
+		if (shown) {
+			onShown?.();
+			announce(message);
+		}
+		const ok = await saving;
+		// The very first write waits for a yes before it shows.
+		if (!shown && ok && store.gallery !== before) {
+			onShown?.();
+			announce(message);
+		}
+		return ok;
+	}
 
 	async function newPage() {
 		const now = new Date().toISOString();
@@ -219,13 +247,13 @@
 	}
 
 	async function renamePageTo(rkey: string, name: string) {
-		if (await store.apply(renamePage(rkey, name))) announce(`Renamed page to ${name}`);
+		await applyAndSay(renamePage(rkey, name), `Renamed page to ${name}`);
 	}
 
 	async function setEmoji(rkey: string, emoji: string | undefined) {
 		const target = pages.find((p) => p.rkey === rkey);
-		if (!target || !(await store.apply(setPageEmoji(rkey, emoji)))) return;
-		announce(emoji ? `${target.name} now shows ${emoji}` : `Removed the emoji from ${target.name}`);
+		if (!target) return;
+		await applyAndSay(setPageEmoji(rkey, emoji), emoji ? `${target.name} now shows ${emoji}` : `Removed the emoji from ${target.name}`);
 	}
 
 	let deleting = $state<{ name: string; tiles: number } | null>(null);
@@ -245,10 +273,9 @@
 		const home = lastOne ? homePage(newTid(), now) : undefined;
 		// Where to land when the page in view goes: the next page, else the one before, else the new Home.
 		const landing = home?.rkey ?? (pages[index + 1] ?? pages[index - 1])?.rkey;
-		if (!(await store.apply(deletePage(rkey, home)))) return false;
-		if (wasCurrent && landing) pageRkey = landing;
-		announce(`Deleted page ${target.name}`);
-		return true;
+		return applyAndSay(deletePage(rkey, home), `Deleted page ${target.name}`, () => {
+			if (wasCurrent && landing) pageRkey = landing;
+		});
 	}
 
 	// The tile menu (§5.3): opened from a tab or the tile's name, by right-click, Shift+F10 or a held finger.
@@ -330,7 +357,7 @@
 		if (!target) return;
 		const name = nameOfKey(key, target.rkey);
 		const total = target.tiles.length;
-		if (await store.apply(moveTile(target.rkey, key, toIndex))) announce(`Moved ${name} to position ${toIndex + 1} of ${total}`);
+		await applyAndSay(moveTile(target.rkey, key, toIndex), `Moved ${name} to position ${toIndex + 1} of ${total}`);
 	}
 
 	async function renameTileTo(key: string, label: string | undefined, rkey = page?.rkey) {
@@ -340,8 +367,7 @@
 		// The tile's own name, typed back in, is a reset: the tab follows the author's name again.
 		const own = catalogue.byUri(entry.uri)?.name;
 		const next = label !== undefined && label.trim() === own ? undefined : label;
-		if (!(await store.apply(renameTile(rkey, key, next)))) return;
-		announce(next === undefined ? `${before} has its own name again` : `Renamed ${before} to ${next}`);
+		await applyAndSay(renameTile(rkey, key, next), next === undefined ? `${before} has its own name again` : `Renamed ${before} to ${next}`);
 	}
 
 	function onTileRenamed(key: string, name: string | undefined) {
@@ -352,15 +378,14 @@
 	async function setTileEmojiTo(key: string, emoji: string | undefined, rkey = page?.rkey) {
 		if (!rkey) return;
 		const name = nameOfKey(key, rkey);
-		if (!(await store.apply(setTileEmoji(rkey, key, emoji)))) return;
-		announce(emoji ? `${name} now shows ${emoji}` : `Removed the emoji from ${name}`);
+		await applyAndSay(setTileEmoji(rkey, key, emoji), emoji ? `${name} now shows ${emoji}` : `Removed the emoji from ${name}`);
 	}
 
 	async function moveToPage(fromRkey: string, key: string, toRkey: string) {
 		const to = pages.find((p) => p.rkey === toRkey);
 		if (!to) return;
 		const name = nameOfKey(key, fromRkey);
-		if (await store.apply(moveTileToPage(fromRkey, key, toRkey))) announce(`Moved ${name} to ${to.name}`);
+		await applyAndSay(moveTileToPage(fromRkey, key, toRkey), `Moved ${name} to ${to.name}`);
 	}
 
 	async function movePageTo(rkey: string, toIndex: number) {
@@ -369,7 +394,40 @@
 		const total = pages.length;
 		// The page in view stays in view, wherever it now sits.
 		if (page) pageRkey = page.rkey;
-		if (await store.apply(movePage(rkey, toIndex))) announce(`Moved page ${target.name} to position ${toIndex + 1} of ${total}`);
+		await applyAndSay(movePage(rkey, toIndex), `Moved page ${target.name} to position ${toIndex + 1} of ${total}`);
+	}
+
+	/** Runs a keyboard move, then puts focus back: a moved tab or row is re-inserted, which drops it. */
+	async function keepFocus(run: () => unknown) {
+		const el = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		void run();
+		await tick();
+		if (el?.isConnected && document.activeElement !== el) el.focus();
+	}
+
+	// ⌥←/→ and ⌥↑/↓ (§5.4): the tile in front of you, and the page you're on, one place at a time.
+	function reorderCurrent(step: 1 | -1) {
+		const key = controller?.current?.key;
+		if (!page || !key) return;
+		const from = page.tiles.findIndex((t) => t.id === key);
+		if (from < 0) return;
+		const to = from + step;
+		if (to < 0 || to >= page.tiles.length) {
+			announce(`${nameOfKey(key)} is already ${step < 0 ? 'first' : 'last'}`);
+			return;
+		}
+		void keepFocus(() => moveTileTo(key, to));
+	}
+
+	function reorderPage(step: 1 | -1) {
+		if (!page) return;
+		const to = pageIndex + step;
+		if (to < 0 || to >= pages.length) {
+			announce(`${page.name} is already the ${step < 0 ? 'first' : 'last'} page`);
+			return;
+		}
+		const rkey = page.rkey;
+		void keepFocus(() => movePageTo(rkey, to));
 	}
 
 	let removing = $state<{ tile: string; page: string } | null>(null);
@@ -384,9 +442,8 @@
 		removing = { tile: name, page: target.name };
 		const ok = await confirmRemove.open();
 		removing = null;
-		if (!ok || !(await store.apply(removeTile(target.rkey, key)))) return false;
-		announce(`Removed ${name} from ${target.name}`);
-		return true;
+		if (!ok) return false;
+		return applyAndSay(removeTile(target.rkey, key), `Removed ${name} from ${target.name}`);
 	}
 </script>
 
@@ -438,6 +495,8 @@
 					{onIndexChange}
 					onPageStep={stepPage}
 					onRemove={editable ? (item: StageItem) => void removeEntry(page!.rkey, item.key) : undefined}
+					onReorder={editable ? reorderCurrent : undefined}
+					onPageReorder={editable ? reorderPage : undefined}
 					keep={entryKeys}
 				/>
 				{#if !editable && items.length === 0}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Announcer from './Announcer.svelte';
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import LinkSimple from 'phosphor-svelte/lib/LinkSimple';
@@ -183,6 +184,7 @@
 			/>
 		{/key}
 	{/if}
+	<Announcer scoped />
 </dialog>
 
 <style>

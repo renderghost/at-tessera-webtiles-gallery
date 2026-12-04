@@ -17,6 +17,9 @@
 	import EditModeToggle from '#lib/ui/EditModeToggle.svelte';
 	import GalleryView, { type Reveal } from '#lib/ui/GalleryView.svelte';
 	import Landing from '#lib/ui/Landing.svelte';
+	import NoticeBar from '#lib/ui/NoticeBar.svelte';
+	import ReauthPrompt from '#lib/ui/ReauthPrompt.svelte';
+	import { topmost } from '#lib/ui/topmost.js';
 	import { announce } from '#lib/util/announce.svelte.js';
 
 	// `/` and `/directory` share this layout: opening the directory keeps the gallery, and its live tiles, mounted.
@@ -38,6 +41,13 @@
 	const pages = $derived(ready && store ? store.gallery.pages : []);
 	const currentPage = $derived(pages.find((p) => p.rkey === currentPageKey) ?? pages[0]);
 	const canEdit = $derived(ready && !!store && !store.readOnly);
+
+	// The session ended (§8): one prompt says so, so the store's own "session has ended" notice stays quiet.
+	const reauth = $derived(session.status === 'expired');
+	const notice = $derived(store?.notice && !(reauth && store.notice.kind === 'auth-expired') ? store.notice : null);
+	$effect(() => {
+		if (notice) announce(notice.message);
+	});
 
 	// A gallery that can't be edited (yet, or any more) has nothing to organise.
 	$effect(() => {
@@ -158,6 +168,14 @@
 	/>
 {/if}
 
+{#if reauth || notice}
+	<!-- Moved into whichever modal sheet is on top: anything left behind one is inert. -->
+	<div class="toasts" use:topmost>
+		{#if reauth}<ReauthPrompt />{/if}
+		{#if notice}<NoticeBar {notice} onDismiss={() => store?.dismissNotice()} />{/if}
+	</div>
+{/if}
+
 <ConfirmDialog
 	bind:this={firstWrite}
 	title="Your gallery is public"
@@ -167,6 +185,19 @@
 />
 
 <style>
+	.toasts {
+		position: fixed;
+		z-index: 70;
+		top: calc(var(--safe-top) + 64px);
+		left: 50%;
+		display: grid;
+		gap: var(--space-2);
+		justify-items: center;
+		width: max-content;
+		max-width: calc(100vw - 2 * var(--space-4));
+		transform: translateX(-50%);
+		pointer-events: none;
+	}
 	.status {
 		display: grid;
 		place-items: center;

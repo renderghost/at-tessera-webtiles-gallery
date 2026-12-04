@@ -88,13 +88,14 @@ test('organise: keyboard reorder page and announce', async ({ page, net }) => {
 	const names = () => sheet.getByRole('textbox', { name: /^Rename / }).evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
 	await expect.poll(names).toEqual(['Home', 'Games', 'Work']);
 
+	// Announced from inside the sheet: a live region behind a modal dialog is inert, so it would go unheard.
 	const work = disclosure(sheet, 'Work');
 	await work.focus();
 	await page.keyboard.press('Alt+ArrowUp');
-	await expect(page.getByTestId('announcer')).toContainText('Moved page Work to position 2 of 3');
+	await expect(sheet.getByTestId('announcer')).toContainText('Moved page Work to position 2 of 3');
 	await expect(work).toBeFocused();
 	await page.keyboard.press('Alt+ArrowUp');
-	await expect(page.getByTestId('announcer')).toContainText('Moved page Work to position 1 of 3');
+	await expect(sheet.getByTestId('announcer')).toContainText('Moved page Work to position 1 of 3');
 	await expect(work).toBeFocused();
 	await expect.poll(() => galleryOrder(net)).toEqual([WORK, HOME, GAMES]);
 	await expect.poll(names).toEqual(['Work', 'Home', 'Games']);
@@ -105,7 +106,7 @@ test('organise: keyboard reorder page and announce', async ({ page, net }) => {
 	const removePlain = sheet.getByRole('button', { name: 'Remove Plain' });
 	await removePlain.focus();
 	await page.keyboard.press('Alt+ArrowUp');
-	await expect(page.getByTestId('announcer')).toContainText('Moved Plain to position 1 of 2');
+	await expect(sheet.getByTestId('announcer')).toContainText('Moved Plain to position 1 of 2');
 	await expect(removePlain).toBeFocused();
 	await expect.poll(() => pageTiles(net, HOME).map((t) => t.uri)).toEqual([tileUri(BOB, PLAIN), tileUri(BOB, COUNTER)]);
 	// The sheet is still open: the arrow keys didn't reach anything behind it.
