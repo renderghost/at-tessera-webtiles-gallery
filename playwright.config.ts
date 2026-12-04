@@ -9,7 +9,9 @@ export default defineConfig({
 	reporter: [['list']],
 	use: {
 		baseURL: `http://127.0.0.1:${PORT}`,
-		trace: 'off'
+		trace: 'off',
+		// The app's service worker would answer requests the mock network should see; the offline suite allows it.
+		serviceWorkers: 'block'
 	},
 	projects: [
 		{ name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },

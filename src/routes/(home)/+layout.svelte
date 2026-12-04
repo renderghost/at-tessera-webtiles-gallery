@@ -14,6 +14,8 @@
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import Rows from 'phosphor-svelte/lib/Rows';
 	import DirectorySheet from '#lib/ui/DirectorySheet.svelte';
+	import OfflineBanner from '#lib/ui/OfflineBanner.svelte';
+	import { connection } from '#lib/util/connection.svelte.js';
 	import EditModeToggle from '#lib/ui/EditModeToggle.svelte';
 	import GalleryView, { type Reveal } from '#lib/ui/GalleryView.svelte';
 	import Landing from '#lib/ui/Landing.svelte';
@@ -40,11 +42,28 @@
 	const ready = $derived(!!store && !store.loading && !store.loadError);
 	const pages = $derived(ready && store ? store.gallery.pages : []);
 	const currentPage = $derived(pages.find((p) => p.rkey === currentPageKey) ?? pages[0]);
-	const canEdit = $derived(ready && !!store && !store.readOnly);
+	// Offline (§10), nothing can be saved, so nothing offers to change.
+	const canEdit = $derived(ready && !!store && !store.readOnly && connection.online);
 
 	// The session ended (§8): one prompt says so, so the store's own "session has ended" notice stays quiet.
 	const reauth = $derived(session.status === 'expired');
-	const notice = $derived(store?.notice && !(reauth && store.notice.kind === 'auth-expired') ? store.notice : null);
+	// Offline, the banner says it once, for the gallery and the tiles alike.
+	const notice = $derived(
+		store?.notice && !(reauth && store.notice.kind === 'auth-expired') && !(store.notice.kind === 'offline' && !connection.online)
+			? store.notice
+			: null
+	);
+
+	// Back online: fetch the gallery again without taking it off the screen, so it can be edited.
+	let wasOnline = connection.online;
+	$effect(() => {
+		const online = connection.online;
+		if (online && !wasOnline) {
+			const s = untrack(() => store);
+			if (s && !s.loading && (s.readOnly || s.notice?.kind === 'offline')) void s.load({ quiet: true });
+		}
+		wasOnline = online;
+	});
 	$effect(() => {
 		if (notice) announce(notice.message);
 	});
@@ -141,7 +160,11 @@
 	{/if}
 {/snippet}
 
-<AppShell actions={galleryActions}>
+{#snippet offlineBanner()}
+	{#if !connection.online}<OfflineBanner />{/if}
+{/snippet}
+
+<AppShell actions={galleryActions} banner={offlineBanner}>
 	{#if account}
 		{#if unavailable}
 			<p class="status" role="alert">We couldn’t load this gallery.</p>
@@ -150,7 +173,7 @@
 		{:else if store && !store.loading}
 			<GalleryView
 				{store}
-				editable={!store.readOnly}
+				editable={canEdit}
 				rememberAs="tessera:last:{session.did}"
 				onOpenDirectory={openDirectory}
 				onPageChange={(rkey) => (currentPageKey = rkey)}
@@ -173,7 +196,7 @@
 		signedIn={!!account}
 		{pages}
 		{currentPage}
-		canAdd={signedIn && ready && !!store && !store.readOnly}
+		canAdd={signedIn && canEdit}
 		onAdd={addFromDirectory}
 		onGoTo={goToTile}
 		publisher={signedIn && session.repo && canEdit ? { repo: session.repo, handle: session.handle ?? session.did ?? '' } : undefined}

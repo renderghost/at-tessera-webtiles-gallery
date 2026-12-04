@@ -64,6 +64,8 @@ export default defineConfig(({ mode }) => {
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 				},
 				adapter: adapter({ fallback: 'index.html', strict: false }),
+				// Registered by the app itself, in production builds only (src/routes/+layout.svelte).
+				serviceWorker: { register: false },
 				// Spec §13. Delivered as a <meta> tag so SvelteKit can hash its inline bootstrap.
 				csp: {
 					mode: 'hash',

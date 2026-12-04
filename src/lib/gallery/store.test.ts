@@ -107,6 +107,26 @@ function makeStore(repo: FakeRepo, extra: Partial<ConstructorParameters<typeof G
 }
 
 describe('GalleryStore', () => {
+	it('back online, a quiet reload makes the cached copy editable without unloading it', async () => {
+		const repo = seededRepo();
+		const cache = memoryCache();
+		await makeStore(repo, { cache }).load();
+		repo.readError = new RepoError('network', 'offline');
+		const store = makeStore(repo, { cache });
+		await store.load();
+		expect(store.readOnly).toBe(true);
+		expect(store.notice?.kind).toBe('offline');
+
+		repo.readError = undefined;
+		const reloading = store.load({ quiet: true });
+		// Still showing the gallery while it asks.
+		expect(store.loading).toBe(false);
+		await reloading;
+		expect(store.readOnly).toBe(false);
+		expect(store.notice).toBeNull();
+		expect(store.gallery.pages.map((p) => p.name)).toEqual(['Home', 'Games']);
+	});
+
 	it('loads and validates the gallery', async () => {
 		const repo = seededRepo();
 		repo.seed(NSID_PAGE, 'bad', { name: 42 });

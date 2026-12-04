@@ -17,7 +17,8 @@ export type ErrorReason =
 	| 'content'
 	| 'stopped'
 	| 'missing'
-	| 'unreachable';
+	| 'unreachable'
+	| 'offline';
 export type SlotAction = 'retry' | 'reload-app' | 'remove' | 'none';
 
 export type SlotState =
@@ -36,6 +37,7 @@ const err = (reason: ErrorReason, message: string, action: SlotAction): SlotStat
 const COPY = {
 	missing: err('missing', 'This tile is no longer available.', 'remove'),
 	unreachable: err('unreachable', 'Couldn’t reach the tile’s server.', 'retry'),
+	offline: err('offline', 'Connect to the internet to run tiles.', 'none'),
 	timeout: err('timeout', 'The tile is taking too long to start.', 'retry'),
 	version: err('version', 'Tessera needs a refresh to run tiles.', 'reload-app'),
 	worker: err('worker', 'Your browser is blocking storage this tile needs. Allow cross-site storage to run tiles.', 'none'),
@@ -162,3 +164,5 @@ export function browserSupported(): boolean {
 }
 
 export const UNSUPPORTED_STATE = COPY.unsupported;
+/** No connection (§10): tiles can't start until there is one. */
+export const OFFLINE_STATE = COPY.offline;

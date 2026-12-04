@@ -9,6 +9,7 @@
 	import { browserSupported, type SlotAction, type SlotState } from '#lib/tiles/runtime.js';
 	import { aspectOf, frameRequest, frameScale } from '#lib/tiles/sizing.js';
 	import { SeenStore } from '#lib/tiles/seen.js';
+	import { connection } from '#lib/util/connection.svelte.js';
 	import { StageController, type StageItem, type StageTile } from '#lib/tiles/stage-controller.svelte.js';
 	import FocusHint from './FocusHint.svelte';
 	import PlusCard from './PlusCard.svelte';
@@ -129,6 +130,12 @@
 	$effect(() => {
 		const i = stage.index;
 		untrack(() => onIndexChange?.(i, stage.items[i]));
+	});
+
+	// Offline (§10): tiles that aren't running wait for a connection, and start when it's back.
+	$effect(() => {
+		const offline = !connection.online;
+		untrack(() => stage.setOffline(offline));
 	});
 
 	// An updated tile is news until it has been the current tile, running, for 2 s (§5.6).

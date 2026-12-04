@@ -291,3 +291,48 @@ describe('StageController.updated', () => {
 		expect(seen.observe).not.toHaveBeenCalled();
 	});
 });
+
+describe('StageController offline', () => {
+	it('offline, the centre tile waits for a connection; back online, it starts', async () => {
+		const { stage, items, load, flush } = setup(2);
+		stage.setOffline(true);
+		stage.goTo(1, { animate: false });
+		await flush();
+		expect(load).not.toHaveBeenCalledWith(items[1].uri, items[1].key);
+		expect(stage.stateOf(items[1].key)).toMatchObject({ kind: 'error', reason: 'offline', message: 'Connect to the internet to run tiles.' });
+
+		stage.setOffline(false);
+		await flush();
+		expect(load).toHaveBeenCalledWith(items[1].uri, items[1].key);
+		expect(stage.stateOf(items[1].key).kind).not.toMatchObject({ reason: 'offline' });
+	});
+
+	it('a tile that failed for want of a connection tries again when it comes back', async () => {
+		let fail = true;
+		const { stage, items, load, flush } = setup(1, {
+			load: async () => {
+				if (fail) throw new TileLoadError('network', 'offline');
+				return new FakeTile();
+			}
+		});
+		stage.goTo(0, { animate: false });
+		await flush();
+		expect(stage.stateOf(items[0].key)).toMatchObject({ kind: 'error', reason: 'unreachable' });
+		stage.setOffline(true);
+		expect(stage.stateOf(items[0].key)).toMatchObject({ reason: 'offline' });
+
+		fail = false;
+		stage.setOffline(false);
+		await flush();
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it('a running tile keeps running when the connection goes', async () => {
+		const { stage, items, tiles, flush } = setup(1);
+		stage.goTo(0, { animate: false });
+		await flush();
+		tiles.get(items[0].key)!.dispatchEvent(new Event('load'));
+		stage.setOffline(true);
+		expect(stage.stateOf(items[0].key).kind).toBe('live');
+	});
+});

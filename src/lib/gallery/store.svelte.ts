@@ -100,8 +100,9 @@ export class GalleryStore {
 		return `tessera:gallery:${this.#reader.did}`;
 	}
 
-	async load(): Promise<void> {
-		this.loading = true;
+	/** Fetches the gallery. `quiet` keeps what's shown on screen while it asks (coming back online). */
+	async load(opts: { quiet?: boolean } = {}): Promise<void> {
+		if (!opts.quiet) this.loading = true;
 		try {
 			const remote = await this.#fetchRemote();
 			this.#confirmed = remote;

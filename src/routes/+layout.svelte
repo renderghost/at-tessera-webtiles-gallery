@@ -5,6 +5,7 @@
 	import '@fontsource/ibm-plex-mono/500.css';
 	import '../app.css';
 	import { onMount } from 'svelte';
+	import { dev } from '$app/env';
 	import { session } from '#lib/at/session.svelte.js';
 	import Announcer from '#lib/ui/Announcer.svelte';
 	import { useTheme } from '#lib/util/theme.svelte.js';
@@ -14,6 +15,8 @@
 	useTheme();
 	onMount(() => {
 		void session.init();
+		// The offline shell (§10). Not in development, where it would keep serving stale code.
+		if (!dev && 'serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js', { type: 'module' }).catch(() => undefined);
 	});
 </script>
 

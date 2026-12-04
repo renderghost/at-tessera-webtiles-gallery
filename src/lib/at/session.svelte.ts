@@ -59,7 +59,15 @@ class Session {
 		if (import.meta.env.PUBLIC_E2E === '1') {
 			const testDid = read('tessera:test-session');
 			if (testDid) {
-				const actor = await resolveActor(testDid);
+				// Remembered like a real session's server, so an offline visit still knows the account.
+				const actor = await resolveActor(testDid).then(
+					(a) => (write('tessera:test-session-actor', JSON.stringify(a)), a),
+					(err: unknown) => {
+						const kept = read('tessera:test-session-actor');
+						if (!kept) throw err;
+						return JSON.parse(kept) as Awaited<ReturnType<typeof resolveActor>>;
+					}
+				);
 				this.#signedIn(actor.did, authedRepo(actor.did, simpleFetchHandler({ service: actor.pds })));
 				this.handle = actor.handle;
 				return;

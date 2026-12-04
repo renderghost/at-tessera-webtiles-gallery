@@ -9,6 +9,7 @@ import type { Size } from './geometry';
 import { DragTracker, WheelStepper, pickTarget, rubberBand } from './gestures';
 import { LivePool } from './pool';
 import {
+	OFFLINE_STATE,
 	UNSUPPORTED_STATE,
 	forgetTile,
 	loadTileRecord,
@@ -119,6 +120,7 @@ export class StageController {
 	#duration: number;
 	#unsupported: boolean;
 	#seen: StageOptions['seen'];
+	#offline = false;
 
 	#live = new Map<string, Live>();
 	#tracker = new DragTracker();
@@ -278,6 +280,22 @@ export class StageController {
 		this.#start(item);
 	}
 
+	/**
+	 * No connection (§10): a tile that isn't running waits for one, saying so; one that is keeps
+	 * running. When it comes back, those that waited or failed for want of it start again.
+	 */
+	setOffline(offline: boolean): void {
+		if (offline === this.#offline) return;
+		this.#offline = offline;
+		for (const [key, state] of Object.entries(this.states)) {
+			if (this.#live.has(key)) continue;
+			const why = state.kind === 'error' ? state.reason : null;
+			if (offline && why === 'unreachable') this.states[key] = OFFLINE_STATE;
+			else if (!offline && (why === 'offline' || why === 'unreachable')) this.states[key] = IDLE;
+		}
+		if (!offline) this.settle();
+	}
+
 	retry(key: string): void {
 		const item = this.items.find((it) => it.key === key);
 		if (!item) return;
@@ -346,6 +364,10 @@ export class StageController {
 			this.states[key] = UNSUPPORTED_STATE;
 			return;
 		}
+		if (this.#offline && !this.#live.has(key)) {
+			this.states[key] = OFFLINE_STATE;
+			return;
+		}
 		if (!this.#live.has(key) && this.stateOf(key).kind === 'error') return; // waits for retry
 		for (const evicted of this.#pool.touch(key)) if (evicted !== key) this.#evict(evicted);
 		if (this.#live.has(key)) return;
@@ -382,7 +404,7 @@ export class StageController {
 				if (this.#live.get(key) !== entry) return;
 				this.#live.delete(key);
 				this.#pool.delete(key);
-				this.states[key] = stateForLoadError(error);
+				this.states[key] = this.#offline ? OFFLINE_STATE : stateForLoadError(error);
 			}
 		);
 	}

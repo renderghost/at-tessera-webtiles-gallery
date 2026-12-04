@@ -12,9 +12,11 @@
 		title?: string;
 		/** Buttons for the gallery (Edit, Organise), before the theme button. Style them with `header-btn`. */
 		actions?: Snippet;
+		/** A notice across the page, under the header (the offline banner). */
+		banner?: Snippet;
 		children: Snippet;
 	}
-	let { title, actions, children }: Props = $props();
+	let { title, actions, banner, children }: Props = $props();
 
 	const theme = useTheme();
 	const NEXT: Record<ThemePreference, ThemePreference> = { system: 'light', light: 'dark', dark: 'system' };
@@ -50,6 +52,7 @@
 			{/if}
 		</div>
 	</header>
+	<div class="banner">{@render banner?.()}</div>
 	<main>
 		{@render children()}
 	</main>
@@ -58,7 +61,7 @@
 <style>
 	.shell {
 		display: grid;
-		grid-template-rows: auto minmax(0, 1fr);
+		grid-template-rows: auto auto minmax(0, 1fr);
 		height: 100dvh;
 		padding-left: var(--safe-left);
 		padding-right: var(--safe-right);
