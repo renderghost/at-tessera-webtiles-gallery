@@ -5,11 +5,11 @@
 	import Trash from 'phosphor-svelte/lib/Trash';
 	import { WheelStepper } from '#lib/tiles/gestures.js';
 	import { graphemes } from '#lib/util/graphemes.js';
-	import { LongPress } from '#lib/util/long-press.js';
 	import type { Page } from '#lib/gallery/model.js';
 	import ContextMenu, { type MenuItem } from './ContextMenu.svelte';
 	import EmojiPicker from './EmojiPicker.svelte';
 	import InlineEdit from './InlineEdit.svelte';
+	import { sortable } from './sortable.js';
 
 	interface Props {
 		pages: Page[];
@@ -23,6 +23,8 @@
 		onRename?: (rkey: string, name: string) => void;
 		onDelete?: (rkey: string) => void;
 		onEmoji?: (rkey: string, emoji: string | undefined) => void;
+		/** Drag to reorder: the page lands at `toIndex`. */
+		onMovePage?: (rkey: string, toIndex: number) => void;
 		/** The page whose name is being edited inline (the shell sets it after adding a page). */
 		renaming?: string | null;
 	}
@@ -37,15 +39,13 @@
 		onRename,
 		onDelete,
 		onEmoji,
+		onMovePage,
 		renaming = $bindable(null)
 	}: Props = $props();
 
 	const buttons: Record<string, HTMLButtonElement> = {};
 	let menu = $state<{ rkey: string; x: number; y: number } | null>(null);
-	const press = new LongPress((x, y) => {
-		if (pressed) openMenu(pressed, x, y);
-	});
-	let pressed: string | null = null;
+	const sorting = $derived(editable && !!onRename);
 
 	const menuPage = $derived(menu ? pages.find((p) => p.rkey === menu!.rkey) : undefined);
 	const menuItems = $derived.by<MenuItem[]>(() => {
@@ -109,6 +109,8 @@
 	function oncontextmenu(e: MouseEvent, rkey: string) {
 		if (!editable || !onRename) return;
 		e.preventDefault();
+		// A held finger lifts the page to drag it; letting go opens the menu (sortable's onHold).
+		if ((e as PointerEvent).pointerType === 'touch') return;
 		if (menu?.rkey === rkey) return;
 		// From the keyboard (Shift+F10, the menu key) the event has no pointer position: open by the item.
 		if (e.clientX === 0 && e.clientY === 0) {
@@ -138,9 +140,17 @@
 </script>
 
 <nav class="rail" class:horizontal aria-label="Pages" {onwheel} data-testid={horizontal ? 'bottom-bar' : 'rail'}>
-	<ul>
+	<ul
+		use:sortable={{
+			items: () => pages.map((p) => p.rkey),
+			axis: horizontal ? 'x' : 'y',
+			enabled: sorting,
+			onMove: (rkey, to) => onMovePage?.(rkey, to),
+			onHold: (rkey, x, y) => openMenu(rkey, x, y)
+		}}
+	>
 		{#each pages as page (page.rkey)}
-			<li>
+			<li data-sort-id={page.rkey}>
 				<button
 					bind:this={buttons[page.rkey]}
 					type="button"
@@ -149,18 +159,9 @@
 					aria-label={page.name}
 					aria-haspopup={editable && onRename ? 'menu' : undefined}
 					title={page.name}
-					onclick={() => {
-						if (!press.consumeClick()) onSelect(page.rkey);
-					}}
+					onclick={() => onSelect(page.rkey)}
 					ondblclick={() => startRename(page.rkey)}
 					oncontextmenu={(e) => oncontextmenu(e, page.rkey)}
-					onpointerdown={(e) => {
-						pressed = page.rkey;
-						if (editable && onRename) press.down(e);
-					}}
-					onpointermove={(e) => press.move(e)}
-					onpointerup={() => press.up()}
-					onpointercancel={() => press.cancel()}
 				>
 					{#if page.emoji}
 						<span class="emoji" aria-hidden="true">{page.emoji}</span>
@@ -276,6 +277,17 @@
 		font-variation-settings: 'SOFT' 100;
 		font-weight: 800;
 		font-size: 1.25rem;
+	}
+	li:global(.sort-source) .page {
+		opacity: 0.35;
+	}
+	li:global(.sort-lifted) .page {
+		transform: scale(1.08);
+		border-color: var(--accent);
+	}
+	:global(.sort-ghost) .page {
+		background: var(--surface-raised);
+		border-color: var(--accent);
 	}
 	.add {
 		background: transparent;

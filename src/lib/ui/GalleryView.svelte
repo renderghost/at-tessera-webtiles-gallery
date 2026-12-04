@@ -12,13 +12,32 @@
 	import { newTid } from '#lib/at/ids.js';
 	import { catalogueSettled, sharedCatalogue } from '#lib/directory/shared.js';
 	import { homePage } from '#lib/gallery/model.js';
-	import { addPage, deletePage, removeTile, renamePage, setPageEmoji } from '#lib/gallery/ops.js';
+	import ArrowBendUpRight from 'phosphor-svelte/lib/ArrowBendUpRight';
+	import ArrowCounterClockwise from 'phosphor-svelte/lib/ArrowCounterClockwise';
+	import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
+	import Smiley from 'phosphor-svelte/lib/Smiley';
+	import Trash from 'phosphor-svelte/lib/Trash';
+	import {
+		addPage,
+		deletePage,
+		movePage,
+		moveTile,
+		moveTileToPage,
+		removeTile,
+		renamePage,
+		renameTile,
+		setPageEmoji,
+		setTileEmoji
+	} from '#lib/gallery/ops.js';
 	import type { GalleryStore } from '#lib/gallery/store.svelte.js';
 	import type { StageController, StageItem } from '#lib/tiles/stage-controller.svelte.js';
 	import { announce } from '#lib/util/announce.svelte.js';
 	import { deletePageTitle, removeTileTitle } from '#lib/util/copy.js';
 	import ConfirmDialog from './ConfirmDialog.svelte';
+	import ContextMenu, { type MenuItem } from './ContextMenu.svelte';
 	import DotsBar from './DotsBar.svelte';
+	import EmojiPicker from './EmojiPicker.svelte';
+	import MovePageMenu from './MovePageMenu.svelte';
 	import Rail from './Rail.svelte';
 	import Stage from './Stage.svelte';
 	import TabStrip from './TabStrip.svelte';
@@ -205,6 +224,121 @@
 		announce(`Deleted page ${target.name}`);
 	}
 
+	// The tile menu (§5.3): opened from a tab or the tile's name, by right-click, Shift+F10 or a held finger.
+	interface TileAnchor {
+		key: string;
+		x: number;
+		y: number;
+		opener: HTMLElement;
+	}
+	let tileMenu = $state<TileAnchor | null>(null);
+	let tilePicking = $state<TileAnchor | null>(null);
+	let moving = $state<TileAnchor | null>(null);
+	let tileRenaming = $state<string | null>(null);
+
+	const itemOf = (key: string | undefined) => (key ? items.find((it) => it.key === key) : undefined);
+	const entryOf = (key: string | undefined) => (key ? page?.tiles.find((t) => t.id === key) : undefined);
+	const nameOfKey = (key: string) => {
+		const item = itemOf(key);
+		return item ? (controller?.nameOf(item) ?? item.name) : 'this tile';
+	};
+
+	const tileMenuItems = $derived.by<MenuItem[]>(() => {
+		// Captured now: the menu closes before an item's action runs.
+		const anchor = tileMenu;
+		const item = itemOf(anchor?.key);
+		if (!anchor || !item) return [];
+		const entry = entryOf(item.key);
+		return [
+			{ label: 'Rename', icon: PencilSimple, action: () => (tileRenaming = item.key) },
+			...(entry?.label ? [{ label: 'Reset name', icon: ArrowCounterClockwise, action: () => void renameTileTo(item.key, undefined) }] : []),
+			{ label: 'Emoji', icon: Smiley, action: () => (tilePicking = belowOrAbove(anchor)) },
+			...(pages.length > 1 ? [{ label: 'Move to page…', icon: ArrowBendUpRight, action: () => (moving = anchor) }] : []),
+			{ label: 'Remove from page', icon: Trash, danger: true, action: () => void remove(item) }
+		];
+	});
+
+	/** The emoji picker opens under the opener, or above it when there's no room below. */
+	function belowOrAbove(anchor: TileAnchor): TileAnchor {
+		const r = anchor.opener.getBoundingClientRect();
+		const below = r.bottom + 4;
+		return { ...anchor, x: r.left, y: below + 428 > innerHeight ? Math.max(8, r.top - 428) : below };
+	}
+
+	function openTileMenu(key: string, x: number, y: number, opener: HTMLElement) {
+		if (!editable) return;
+		tileMenu = { key, x, y, opener };
+	}
+
+	function refocus(anchor: TileAnchor | null) {
+		if (anchor?.opener.isConnected) anchor.opener.focus();
+	}
+
+	// Each reads its anchor before clearing it: a menu's item runs after the menu has closed.
+	function closeTileMenu(restore: boolean) {
+		const anchor = tileMenu;
+		tileMenu = null;
+		if (restore) refocus(anchor);
+	}
+	function closeMoving(restore: boolean) {
+		const anchor = moving;
+		moving = null;
+		if (restore) refocus(anchor);
+	}
+	function closePicker() {
+		const anchor = tilePicking;
+		tilePicking = null;
+		refocus(anchor);
+	}
+	/** Bound to its tile now, so it still knows which once the menu that calls it has gone. */
+	const moveHere = (key: string) => (toRkey: string) => void moveToPage(key, toRkey);
+
+	async function moveTileTo(key: string, toIndex: number) {
+		if (!page) return;
+		const name = nameOfKey(key);
+		const total = page.tiles.length;
+		if (await store.apply(moveTile(page.rkey, key, toIndex))) announce(`Moved ${name} to position ${toIndex + 1} of ${total}`);
+	}
+
+	async function renameTileTo(key: string, label: string | undefined) {
+		if (!page) return;
+		const before = nameOfKey(key);
+		// The tile's own name, typed back in, is a reset: the tab follows the author's name again.
+		const own = itemOf(key)?.preview?.name;
+		const next = label !== undefined && label.trim() === own ? undefined : label;
+		if (!(await store.apply(renameTile(page.rkey, key, next)))) return;
+		announce(next === undefined ? `${before} has its own name again` : `Renamed ${before} to ${next}`);
+	}
+
+	function onTileRenamed(key: string, name: string | undefined) {
+		tileRenaming = null;
+		if (name !== undefined) void renameTileTo(key, name);
+	}
+
+	async function setTileEmojiTo(key: string, emoji: string | undefined) {
+		if (!page) return;
+		const name = nameOfKey(key);
+		if (!(await store.apply(setTileEmoji(page.rkey, key, emoji)))) return;
+		announce(emoji ? `${name} now shows ${emoji}` : `Removed the emoji from ${name}`);
+	}
+
+	async function moveToPage(key: string, toRkey: string) {
+		const from = page;
+		const to = pages.find((p) => p.rkey === toRkey);
+		if (!from || !to) return;
+		const name = nameOfKey(key);
+		if (await store.apply(moveTileToPage(from.rkey, key, toRkey))) announce(`Moved ${name} to ${to.name}`);
+	}
+
+	async function movePageTo(rkey: string, toIndex: number) {
+		const target = pages.find((p) => p.rkey === rkey);
+		if (!target) return;
+		const total = pages.length;
+		// The page in view stays in view, wherever it now sits.
+		if (page) pageRkey = page.rkey;
+		if (await store.apply(movePage(rkey, toIndex))) announce(`Moved page ${target.name} to position ${toIndex + 1} of ${total}`);
+	}
+
 	let removing = $state<StageItem | null>(null);
 	let confirmRemove = $state<ConfirmDialog>();
 
@@ -233,13 +367,22 @@
 			onRename={editable ? renamePageTo : undefined}
 			onDelete={editable ? removePage : undefined}
 			onEmoji={editable ? setEmoji : undefined}
+			onMovePage={editable ? movePageTo : undefined}
 			bind:renaming
 		/>
 	{/if}
 
 	<div class="main">
 		{#if !compact && controller && page}
-			<TabStrip {controller} pageName={page.name} />
+			<TabStrip
+				{controller}
+				pageName={page.name}
+				{editable}
+				bind:renaming={tileRenaming}
+				onMove={editable ? moveTileTo : undefined}
+				onMenu={editable ? openTileMenu : undefined}
+				onRenamed={editable ? onTileRenamed : undefined}
+			/>
 		{/if}
 
 		<div class="stage-wrap" bind:this={wrap}>
@@ -265,7 +408,13 @@
 		</div>
 
 		{#if compact && controller}
-			<DotsBar {controller} />
+			<DotsBar
+				{controller}
+				{editable}
+				renaming={tileRenaming}
+				onMenu={editable ? openTileMenu : undefined}
+				onRenamed={editable ? onTileRenamed : undefined}
+			/>
 		{/if}
 	</div>
 
@@ -281,6 +430,7 @@
 			onRename={editable ? renamePageTo : undefined}
 			onDelete={editable ? removePage : undefined}
 			onEmoji={editable ? setEmoji : undefined}
+			onMovePage={editable ? movePageTo : undefined}
 			bind:renaming
 		/>
 	{/if}
@@ -289,10 +439,48 @@
 <ConfirmDialog
 	bind:this={confirmRemove}
 	title={removeTileTitle(removing ? (controller?.nameOf(removing) ?? removing.name) : 'this tile', page?.name ?? 'this page')}
-	body="It stays published; it just leaves this page."
+	body="The tile stays published by its author."
 	confirmLabel="Remove"
 	danger
 />
+
+{#if tileMenu && tileMenuItems.length}
+	{@const anchor = tileMenu}
+	<ContextMenu
+		items={tileMenuItems}
+		label="{nameOfKey(anchor.key)} tile"
+		x={anchor.x}
+		y={anchor.y}
+		onClose={closeTileMenu}
+	/>
+{/if}
+
+{#if moving && page && itemOf(moving.key)}
+	{@const anchor = moving}
+	{@const from = page.rkey}
+	<MovePageMenu
+		name={nameOfKey(anchor.key)}
+		uri={itemOf(anchor.key)!.uri}
+		{from}
+		{pages}
+		x={anchor.x}
+		y={anchor.y}
+		onMove={moveHere(anchor.key)}
+		onClose={closeMoving}
+	/>
+{/if}
+
+{#if tilePicking && itemOf(tilePicking.key)}
+	{@const anchor = tilePicking}
+	<EmojiPicker
+		value={entryOf(anchor.key)?.emoji}
+		target={nameOfKey(anchor.key)}
+		x={anchor.x}
+		y={anchor.y}
+		onPick={(emoji) => void setTileEmojiTo(anchor.key, emoji)}
+		onClose={closePicker}
+	/>
+{/if}
 
 <ConfirmDialog
 	bind:this={confirmDelete}

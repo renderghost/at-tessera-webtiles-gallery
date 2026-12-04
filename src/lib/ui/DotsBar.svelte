@@ -1,7 +1,28 @@
 <script lang="ts">
 	import type { StageController } from '#lib/tiles/stage-controller.svelte.js';
+	import { LongPress } from '#lib/util/long-press.js';
+	import InlineEdit from './InlineEdit.svelte';
 
-	let { controller }: { controller: StageController } = $props();
+	interface Props {
+		controller: StageController;
+		/** Holding the bar (or right-clicking it) opens the current tile's menu. */
+		editable?: boolean;
+		/** The tile whose name is being edited here. */
+		renaming?: string | null;
+		onMenu?: (key: string, x: number, y: number, opener: HTMLElement) => void;
+		onRenamed?: (key: string, name: string | undefined) => void;
+	}
+	let { controller, editable = false, renaming = null, onMenu, onRenamed }: Props = $props();
+
+	let nameEl = $state<HTMLElement>();
+	// A finger held still on the bar is asking for the tile's menu, not swiping.
+	const hold = new LongPress((x, y) => {
+		const key = controller.current?.key;
+		if (!key || !editable || !onMenu) return;
+		pointer = null;
+		controller.dragCancel();
+		if (nameEl) onMenu(key, x, y, nameEl);
+	});
 
 	const MAX_DOTS = 15;
 	const count = $derived(controller.count);
@@ -12,28 +33,41 @@
 
 	function onpointerdown(e: PointerEvent) {
 		if (pointer !== null) return;
+		if (e.target instanceof Element && e.target.closest('input')) return;
 		pointer = e.pointerId;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		controller.dragStart(e.clientX, e.clientY, e.timeStamp);
+		if (editable && controller.current) hold.down(e);
 	}
 	function onpointermove(e: PointerEvent) {
+		hold.move(e);
 		if (e.pointerId === pointer) controller.dragMove(e.clientX, e.clientY, e.timeStamp);
 	}
 	function onpointerup(e: PointerEvent) {
+		hold.up();
 		if (e.pointerId !== pointer) return;
 		pointer = null;
 		controller.dragEnd(e.timeStamp);
 	}
 	function onpointercancel(e: PointerEvent) {
+		hold.cancel();
 		if (e.pointerId !== pointer) return;
 		pointer = null;
 		controller.dragCancel();
+	}
+	function oncontextmenu(e: MouseEvent) {
+		const key = controller.current?.key;
+		if (!key || !editable || !onMenu) return;
+		e.preventDefault();
+		// A held finger is the long-press's to answer.
+		if ((e as PointerEvent).pointerType === 'touch' || !nameEl) return;
+		onMenu(key, e.clientX, e.clientY, nameEl);
 	}
 </script>
 
 <!-- Pointer-only swipe zone: keyboard users move with ←/→ on the carousel. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="dots-bar" data-testid="dots-bar" {onpointerdown} {onpointermove} {onpointerup} {onpointercancel}>
+<div class="dots-bar" data-testid="dots-bar" {onpointerdown} {onpointermove} {onpointerup} {onpointercancel} {oncontextmenu}>
 	{#if count > 1 && count <= MAX_DOTS}
 		<div class="dots" aria-hidden="true">
 			{#each { length: count } as _, i (i)}
@@ -43,7 +77,14 @@
 	{:else if count > MAX_DOTS}
 		<div class="count" aria-hidden="true">{controller.index + 1} / {count}</div>
 	{/if}
-	<div class="name" data-testid="dots-name">{label}</div>
+	{#if current && renaming === current.key}
+		{@const key = current.key}
+		<div class="rename">
+			<InlineEdit value={controller.nameOf(current)} label="Tile name" onCommit={(name) => onRenamed?.(key, name)} onCancel={() => onRenamed?.(key, undefined)} />
+		</div>
+	{:else}
+		<div class="name" data-testid="dots-name" bind:this={nameEl}>{label}</div>
+	{/if}
 </div>
 
 <style>
@@ -87,6 +128,9 @@
 		font-family: var(--font-mono);
 		font-size: 0.75rem;
 		color: var(--muted);
+	}
+	.rename {
+		width: min(320px, 100%);
 	}
 	.name {
 		max-width: 100%;

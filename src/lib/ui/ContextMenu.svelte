@@ -4,7 +4,12 @@
 	export interface MenuItem {
 		label: string;
 		icon?: Component<{ size?: number | string; 'aria-hidden'?: 'true' }>;
+		/** A character in the icon's place (a page's emoji or initial). */
+		glyph?: string;
 		danger?: boolean;
+		/** Shown but refused, with `note` saying why (e.g. "Already there"). */
+		disabled?: boolean;
+		note?: string;
 		action: () => void;
 	}
 </script>
@@ -76,6 +81,7 @@
 	}
 
 	function choose(item: MenuItem) {
+		if (item.disabled) return;
 		onClose(true);
 		item.action();
 	}
@@ -96,12 +102,14 @@
 				type="button"
 				role="menuitem"
 				class:danger={item.danger}
+				aria-disabled={item.disabled ? 'true' : undefined}
 				tabindex={i === active ? 0 : -1}
 				onfocus={() => (active = i)}
 				onclick={() => choose(item)}
 			>
-				{#if item.icon}<item.icon size={18} aria-hidden="true" />{/if}
+				{#if item.icon}<item.icon size={18} aria-hidden="true" />{:else if item.glyph}<span class="glyph" aria-hidden="true">{item.glyph}</span>{/if}
 				{item.label}
+				{#if item.note}<span class="note">{item.note}</span>{/if}
 			</button>
 		{/each}
 	</div>
@@ -155,6 +163,23 @@
 	}
 	button.danger {
 		color: var(--danger);
+	}
+	button[aria-disabled='true'] {
+		color: var(--muted);
+		cursor: default;
+	}
+	.glyph {
+		display: inline-grid;
+		place-items: center;
+		width: 18px;
+		font-weight: 700;
+	}
+	.note {
+		margin-left: auto;
+		padding-left: var(--space-3);
+		font-size: 0.8rem;
+		font-weight: 400;
+		color: var(--muted);
 	}
 	@media (pointer: coarse) {
 		button {

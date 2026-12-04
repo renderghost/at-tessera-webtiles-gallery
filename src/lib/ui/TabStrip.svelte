@@ -1,11 +1,23 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import type { StageController, StageItem } from '#lib/tiles/stage-controller.svelte.js';
+	import InlineEdit from './InlineEdit.svelte';
+	import { sortable } from './sortable.js';
 
 	interface Props {
 		controller: StageController;
 		pageName: string;
+		/** Tabs can be dragged, renamed and given a menu. */
+		editable?: boolean;
+		/** The tile whose name is being edited in its tab. */
+		renaming?: string | null;
+		onMove?: (key: string, toIndex: number) => void;
+		/** Opens the tile's menu at x, y; `opener` gets the keyboard back when it closes. */
+		onMenu?: (key: string, x: number, y: number, opener: HTMLElement) => void;
+		/** A new name, or undefined when the edit was cancelled. */
+		onRenamed?: (key: string, name: string | undefined) => void;
 	}
-	let { controller, pageName }: Props = $props();
+	let { controller, pageName, editable = false, renaming = $bindable(null), onMove, onMenu, onRenamed }: Props = $props();
 
 	let list = $state<HTMLElement>();
 	const items = $derived(controller.items);
@@ -31,20 +43,67 @@
 	}
 
 	const icon = (item: StageItem) => item.preview?.iconUrl;
+	const tabFor = (key: string) => list?.querySelector<HTMLElement>(`[data-sort-id="${CSS.escape(key)}"]`) ?? null;
+
+	function oncontextmenu(e: MouseEvent, key: string) {
+		if (!editable || !onMenu) return;
+		e.preventDefault();
+		// A held finger is the sortable's: it opens the menu on release, unless the tab was dragged.
+		if ((e as PointerEvent).pointerType === 'touch') return;
+		const el = e.currentTarget as HTMLElement;
+		// From the keyboard (Shift+F10, the menu key) there is no pointer: open under the tab.
+		if (e.clientX === 0 && e.clientY === 0) {
+			const r = el.getBoundingClientRect();
+			onMenu(key, r.left, r.bottom + 4, el);
+		} else onMenu(key, e.clientX, e.clientY, el);
+	}
+
+	async function endRename(key: string, byKey: boolean, name?: string) {
+		onRenamed?.(key, name);
+		if (!byKey) return;
+		await tick();
+		tabFor(key)?.focus();
+	}
 </script>
 
 {#if items.length}
-	<div class="tabs" role="tablist" aria-label="Tiles on {pageName}" bind:this={list} data-testid="tab-strip">
+	<div
+		class="tabs"
+		role="tablist"
+		aria-label="Tiles on {pageName}"
+		bind:this={list}
+		data-testid="tab-strip"
+		use:sortable={{
+			items: () => items.map((it) => it.key),
+			axis: 'x',
+			enabled: editable && !!onMove,
+			onMove: (key, to) => onMove?.(key, to),
+			onHold: (key, x, y) => {
+				const el = tabFor(key);
+				if (el) onMenu?.(key, x, y, el);
+			}
+		}}
+	>
 		{#each items as item, i (item.key)}
 			{@const selected = i === controller.index}
+			{#if renaming === item.key}
+				{@const key = item.key}
+				<div class="rename">
+					<InlineEdit value={controller.nameOf(item)} label="Tile name" onCommit={(name, byKey) => endRename(key, byKey, name)} onCancel={(byKey) => endRename(key, byKey)} />
+				</div>
+			{:else}
 			<button
 				type="button"
 				role="tab"
 				class="tab"
 				data-tab={i}
+				data-sort-id={item.key}
 				aria-selected={selected}
+				aria-haspopup={editable && onMenu ? 'menu' : undefined}
 				tabindex={selected || (controller.index >= items.length && i === 0) ? 0 : -1}
 				onclick={() => select(i)}
+				ondblclick={() => editable && onRenamed && onMenu && (renaming = item.key)}
+				oncontextmenu={(e) => oncontextmenu(e, item.key)}
 				onkeydown={(e) => onkeydown(e, i)}
 			>
 				{#if item.emoji}
@@ -56,6 +115,7 @@
 				{/if}
 				<span class="name">{controller.nameOf(item)}</span>
 			</button>
+			{/if}
 		{/each}
 	</div>
 {/if}
@@ -88,6 +148,23 @@
 		transition:
 			background var(--dur-quick),
 			color var(--dur-quick);
+	}
+	.rename {
+		flex: none;
+		width: 220px;
+	}
+	.tab:global(.sort-source) {
+		opacity: 0.35;
+	}
+	.tab:global(.sort-lifted) {
+		background: var(--surface-raised);
+		box-shadow: var(--shadow-lift);
+	}
+	:global(.tab.sort-ghost) {
+		background: var(--surface-raised);
+		color: var(--ink);
+		border-color: var(--line);
+		cursor: grabbing;
 	}
 	.tab:hover {
 		background: var(--surface);
