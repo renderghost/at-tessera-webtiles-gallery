@@ -2,7 +2,7 @@
  * Typed access to a repository: public reads from any PDS, authenticated writes
  * through the OAuth session's fetch handler.
  */
-import { Client, simpleFetchHandler, type FetchHandler } from '@atcute/client';
+import { Client, simpleFetchHandler, type FetchHandler, type FetchHandlerObject } from '@atcute/client';
 import type {} from '@atcute/atproto';
 import type { Actor } from './identity';
 
@@ -133,7 +133,7 @@ export function publicRepo(actor: Pick<Actor, 'did' | 'pds'>, fetchFn: typeof fe
 	return reader(actor.did, rpc);
 }
 
-export function authedRepo(did: string, handler: FetchHandler): RepoWriter {
+export function authedRepo(did: string, handler: FetchHandler | FetchHandlerObject): RepoWriter {
 	const rpc = new Client({ handler });
 	return {
 		...reader(did, rpc),

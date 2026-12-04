@@ -69,7 +69,8 @@ class EitherHandleResolver implements HandleResolver {
 	}
 }
 
-function makeResolver(fetchFn: typeof fetch) {
+/** The actor resolver Tessera uses everywhere, OAuth included (DoH, not a third-party AppView). */
+export function actorResolver(fetchFn: typeof fetch = (...args) => fetch(...args)) {
 	return new LocalActorResolver({
 		handleResolver: new EitherHandleResolver(
 			new DohJsonHandleResolver({ dohUrl: config.dohUrl, fetch: fetchFn }),
@@ -117,7 +118,7 @@ export async function resolveActor(handleOrDid: string, fetchFn: typeof fetch = 
 
 	let resolved;
 	try {
-		resolved = await makeResolver((...args) => fetchFn(...args)).resolve(id as ActorIdentifier);
+		resolved = await actorResolver((...args) => fetchFn(...args)).resolve(id as ActorIdentifier);
 	} catch (err) {
 		const kind = classify(err);
 		throw new IdentityError(kind, `Could not resolve ${id} (${kind})`, { cause: err });
