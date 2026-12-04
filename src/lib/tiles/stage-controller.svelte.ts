@@ -34,7 +34,7 @@ export interface StageItem {
 const SURVEY_AT_ONCE = 3;
 
 export interface StageTile extends EventTarget {
-	readonly manifest?: { name?: string; sizing?: MaslSizing };
+	readonly manifest?: { name?: string; sizing?: MaslSizing; background_color?: string };
 	/** The CID of its manifest alone: changes when its author publishes a new version. */
 	readonly manifestCid?: string;
 	renderContent(height?: number): HTMLIFrameElement;
@@ -102,6 +102,8 @@ export class StageController {
 	titles = $state<Record<string, string>>({});
 	/** Sizing from running tiles' manifests. */
 	sizings = $state<Record<string, MaslSizing>>({});
+	/** Background colours from running tiles' manifests, unchecked: for the bands around them (§6.1). */
+	backgrounds = $state<Record<string, string>>({});
 	/** Bumped whenever a frame is mounted or unmounted, so the view re-places frames. */
 	mounts = $state(0);
 	/** Each live frame's negotiated size, by entry key. */
@@ -365,6 +367,7 @@ export class StageController {
 		for (const item of this.items) if (item.uri === uri) this.#surveyed.delete(item.key);
 		delete this.titles[uri];
 		delete this.sizings[uri];
+		delete this.backgrounds[uri];
 		for (const item of this.items) if (item.uri === uri) this.retry(item.key);
 	}
 
@@ -443,6 +446,8 @@ export class StageController {
 				if (name && !this.titles[uri]) this.titles[uri] = name;
 				const sizing = tile.manifest?.sizing;
 				if (sizing && !this.sizings[uri]) this.sizings[uri] = sizing;
+				const background = tile.manifest?.background_color;
+				if (typeof background === 'string' && !this.backgrounds[uri]) this.backgrounds[uri] = background;
 				this.#observe(uri, tile);
 				const signal = entry.ac.signal;
 				tile.addEventListener('load', () => (this.states[key] = LIVE), { signal });

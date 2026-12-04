@@ -7,7 +7,7 @@
 	import { askBeforeOpening } from '#lib/tiles/link-prompt.js';
 	import { tileSize } from '@dasl/tile-loader/size';
 	import type { DirectoryTile } from '#lib/directory/types.js';
-	import { boxFor, type Size } from '#lib/tiles/geometry.js';
+	import type { Size } from '#lib/tiles/geometry.js';
 	import {
 		browserSupported,
 		forgetTile,
@@ -17,7 +17,7 @@
 		UNSUPPORTED_STATE,
 		type SlotState
 	} from '#lib/tiles/runtime.js';
-	import { aspectOf, frameRequest, frameScale } from '#lib/tiles/sizing.js';
+	import { aspectOf, fitTile, frameRequest, roomFor, stageZoom } from '#lib/tiles/sizing.js';
 	import { safeColour } from '#lib/tiles/preview.js';
 
 	interface Props {
@@ -42,7 +42,7 @@
 	let status = $state<SlotState>({ kind: 'loading' });
 	let frameSize = $state<Size | null>(null);
 
-	// The tile's box inside the pane: its declared or pictured shape, fitted to the space.
+	// The tile's space inside the pane, drawn as the stage draws it (§6.1): one zoom, full height.
 	const zone = $derived({
 		width: Math.max(width - 2 * PAD, 1),
 		height: Math.max(height - 2 * PAD, 1),
@@ -50,11 +50,11 @@
 		centreY: height / 2,
 		compact: width <= 640
 	});
-	const request = $derived(frameRequest(boxFor(aspectOf({ sizing: tile.sizing, screenshots: tile.screenshots }, zone.width / zone.height), zone), tile.sizing));
-	const frame = $derived(frameSize ?? request.want);
-	// Scaled to fit the pane once the tile has settled its size; shown exactly at frame × scale.
-	const scale = $derived(frameScale(boxFor(aspectOf({ sizing: tile.sizing, settled: frame }, zone.width / zone.height), zone), frame));
-	const box = $derived({ width: frame.width * scale, height: frame.height * scale });
+	const zoom = $derived(stageZoom(zone));
+	const request = $derived(
+		frameRequest(roomFor(aspectOf({ sizing: tile.sizing, screenshots: tile.screenshots }, zone.width / zone.height), zone, zoom), tile.sizing)
+	);
+	const fit = $derived(fitTile(frameSize ?? request.want, zone, zoom));
 	const background = $derived(safeColour(tile.backgroundColor) ?? 'var(--surface-raised)');
 
 	let control: ReturnType<typeof tileSize> | null = null;
@@ -133,14 +133,23 @@
 		</div>
 	</header>
 	<div class="viewport" bind:this={viewport} bind:clientWidth={width} bind:clientHeight={height}>
-		<div class="tile" style:width="{box.width}px" style:height="{box.height}px" style:background>
+		<div class="tile" style:width="{fit.box.width}px" style:height="{fit.box.height}px" style:background>
+			<!-- The window, in the tile's pixels: a shorter frame sits centred in it, a taller one scrolls. -->
 			<div
-				class="frame-slot"
-				style:width="{frame.width}px"
-				style:height="{frame.height}px"
-				style:transform="scale({scale})"
+				class="window"
+				style:width="{fit.view.width}px"
+				style:height="{fit.view.height}px"
+				style:transform="scale({fit.scale})"
+				style:overflow-y={fit.scrolls ? 'auto' : 'hidden'}
 				class:hidden={status.kind !== 'live'}
-			></div>
+			>
+				<div
+					class="frame-slot"
+					style:width="{fit.frame.width}px"
+					style:height="{fit.frame.height}px"
+					style:margin-top="{fit.scrolls ? 0 : Math.max(0, (fit.view.height - fit.frame.height) / 2)}px"
+				></div>
+			</div>
 			{#if status.kind === 'loading'}
 				<span class="spinner" aria-label="Starting {tile.name}"></span>
 			{:else if status.kind === 'error'}
@@ -211,13 +220,15 @@
 		border-radius: var(--radius-card);
 		box-shadow: var(--shadow);
 	}
-	.frame-slot {
+	.window {
 		position: absolute;
 		top: 0;
 		left: 0;
 		transform-origin: 0 0;
+		overflow-x: hidden;
+		overscroll-behavior: contain;
 	}
-	.frame-slot.hidden {
+	.window.hidden {
 		visibility: hidden;
 	}
 	.frame-slot :global(iframe) {

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { ALICE, BOB, type MockAtNetwork } from './support/network';
 import { useTestSession } from './support/test-session';
-import { COUNTER, LINKER, PLAIN, WIDE, publishTile, seedGallery, tileFrame, tileUri, type FixtureTile } from './support/tiles';
+import { COUNTER, LINKER, PLAIN, SMALL, TALL, WIDE, publishTile, seedGallery, tileFrame, tileUri, type FixtureTile } from './support/tiles';
 
 const HOME = '3home00000001';
 
@@ -18,6 +18,10 @@ async function openGallery(page: Page, net: MockAtNetwork, tiles: FixtureTile[],
 const stage = (page: Page) => page.getByTestId('stage');
 const slot = (page: Page, key: string) => page.locator(`[data-testid="slot"][data-key="${key}"]`);
 const key = (i: number) => `${HOME}-e${i}`;
+const frameOf = (page: Page, k: string) => page.locator(`.frame-wrap[data-key="${k}"] iframe`);
+const windowOf = (page: Page, k: string) => page.locator(`.frame-wrap[data-key="${k}"] .frame-view`);
+/** The stage zoom (§6.1) for a space this tall. */
+const zoomFor = (height: number) => Math.min(1.5, Math.max(1, height / 800));
 
 async function arriveAt(page: Page, index: number) {
 	await expect(stage(page)).toHaveAttribute('data-index', String(index));
@@ -55,14 +59,89 @@ test('→ moves to next tile and neighbour is 90%', async ({ page, net }) => {
 	expect(Math.abs(current.y + current.height / 2 - (neighbour.y + neighbour.height / 2))).toBeLessThan(2);
 });
 
-test('a wide tile keeps its own shape inside the safe zone', async ({ page, net }) => {
+test('a wide tile keeps its own shape, in a full-height space', async ({ page, net }) => {
 	await openGallery(page, net, [WIDE, PLAIN]);
 	await liveAt(page, 0);
-	const box = (await slot(page, key(0)).boundingBox())!;
-	expect(box.width / box.height).toBeCloseTo(4, 1);
+	const space = (await slot(page, key(0)).boundingBox())!;
+	const frame = (await frameOf(page, key(0)).boundingBox())!;
+	expect(frame.width / frame.height).toBeCloseTo(4, 1);
+	expect(Math.abs(frame.width - space.width)).toBeLessThan(2);
 	const view = page.viewportSize()!;
-	expect(box.x).toBeGreaterThanOrEqual(0);
-	expect(box.x + box.width).toBeLessThanOrEqual(view.width);
+	expect(space.x).toBeGreaterThanOrEqual(0);
+	expect(space.x + space.width).toBeLessThanOrEqual(view.width);
+	await focusTessera(page);
+	await page.keyboard.press('ArrowRight');
+	await arriveAt(page, 1);
+	const next = (await slot(page, key(1)).boundingBox())!;
+	expect(Math.abs(next.height - space.height)).toBeLessThan(2);
+});
+
+test('a small fixed tile is drawn at the stage’s zoom, centred in a full-height space', async ({ page, net }, info) => {
+	await openGallery(page, net, [SMALL, PLAIN]);
+	await liveAt(page, 0);
+	const space = (await slot(page, key(0)).boundingBox())!;
+	const frame = (await frameOf(page, key(0)).boundingBox())!;
+	const scale = frame.width / 560;
+	expect(frame.height / 400).toBeCloseTo(scale, 2);
+	expect(scale).toBeLessThanOrEqual(zoomFor(space.height) + 0.01);
+	if (info.project.name === 'desktop') expect(scale).toBeCloseTo(zoomFor(space.height), 2);
+	expect(Math.abs(frame.width - space.width)).toBeLessThan(2);
+	expect(Math.abs(frame.y + frame.height / 2 - (space.y + space.height / 2))).toBeLessThan(2);
+	expect(space.height - frame.height).toBeGreaterThan(20);
+
+	// The bands are the tile's: a drag across them moves nothing.
+	const bandY = space.y + (frame.y - space.y) / 2;
+	await page.mouse.move(space.x + space.width / 2, bandY);
+	await page.mouse.down();
+	await page.mouse.move(space.x + space.width / 2 - 300, bandY, { steps: 12 });
+	await page.mouse.up();
+	await arriveAt(page, 0);
+
+	await focusTessera(page);
+	await page.keyboard.press('ArrowRight');
+	await arriveAt(page, 1);
+	const next = (await slot(page, key(1)).boundingBox())!;
+	expect(Math.abs(next.height - space.height)).toBeLessThan(2);
+});
+
+test('a tall fixed tile scrolls inside its space, and scrolling it changes neither tile nor page', async ({ page, net }, info) => {
+	await openGallery(page, net, [TALL, PLAIN]);
+	await liveAt(page, 0);
+	const space = (await slot(page, key(0)).boundingBox())!;
+	const frame = (await frameOf(page, key(0)).boundingBox())!;
+	if (info.project.name === 'desktop') expect(frame.width / 400).toBeCloseTo(zoomFor(space.height), 2);
+	expect(frame.height).toBeGreaterThan(space.height + 10);
+	const view = windowOf(page, key(0));
+	expect(await view.evaluate((v) => v.scrollHeight > v.clientHeight + 1)).toBe(true);
+	// The loader guards a frame that has just changed size (up to 4 s on a touch screen); it takes no scroll.
+	await expect(page.locator('.tile-shield')).toHaveCount(0, { timeout: 6_000 });
+	await page.mouse.move(space.x + space.width / 2, space.y + space.height / 2);
+	await page.mouse.wheel(0, 400);
+	await expect.poll(() => view.evaluate((v) => v.scrollTop)).toBeGreaterThan(0);
+	await arriveAt(page, 0);
+});
+
+test('a drag up a tile’s band changes neither tile nor page', async ({ page, net }) => {
+	const small = await publishTile(net, BOB, SMALL);
+	const plain = await publishTile(net, BOB, PLAIN);
+	seedGallery(net, ALICE, [
+		{ rkey: HOME, name: 'Home', tiles: [small, plain] },
+		{ rkey: '3games0000001', name: 'Games', tiles: [plain] }
+	]);
+	await useTestSession(page, ALICE);
+	await page.goto('/');
+	await liveAt(page, 0);
+	const space = (await slot(page, key(0)).boundingBox())!;
+	const frame = (await frameOf(page, key(0)).boundingBox())!;
+	// Up asks for the next page (Games), from the band below the tile.
+	const x = space.x + space.width / 2;
+	const bottom = space.y + space.height - 8;
+	await page.mouse.move(x, bottom);
+	await page.mouse.down();
+	await page.mouse.move(x, bottom - Math.min(200, space.y + space.height - (frame.y + frame.height) - 16), { steps: 12 });
+	await page.mouse.up();
+	await arriveAt(page, 0);
+	await expect(stage(page)).toHaveAttribute('aria-label', 'Home tiles');
 });
 
 test('Counter keeps its state after visiting two other tiles and returning', async ({ page, net }) => {

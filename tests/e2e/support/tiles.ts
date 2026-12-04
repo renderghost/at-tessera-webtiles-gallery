@@ -12,6 +12,7 @@ export interface FixtureTile {
 	name: string;
 	html: string;
 	sizing?: MaslSizing;
+	backgroundColor?: string;
 }
 
 const doc = (title: string, body: string, script = '') =>
@@ -36,6 +37,24 @@ export const WIDE: FixtureTile = {
 	sizing: { width: 1600, height: 400 }
 };
 
+/** A small fixed-size tile: drawn at the stage's zoom, between bands of its own colour. */
+export const SMALL: FixtureTile = {
+	rkey: '3smallfixed01',
+	name: 'Small Fixed',
+	html: doc('Small Fixed', '<p id="small">Six by four</p>'),
+	sizing: { width: 560, height: 400 },
+	backgroundColor: '#1d1a16'
+};
+
+/** A tall fixed-size tile: drawn at the stage's zoom, scrolling inside its space. */
+export const TALL: FixtureTile = {
+	rkey: '3tallfixed001',
+	name: 'Tall Fixed',
+	html: doc('Tall Fixed', '<main style="display:grid;align-content:space-between;height:100%"><p id="top">Top</p><p id="bottom">Bottom</p></main>'),
+	sizing: { width: 400, height: 1336 },
+	backgroundColor: '#20183a'
+};
+
 export const LINKER: FixtureTile = {
 	rkey: '3linker000001',
 	name: 'Linker',
@@ -57,6 +76,7 @@ export async function publishTile(net: MockAtNetwork, actor: MockActor, tile: Fi
 		resources: { '/': { src: blob, 'content-type': 'text/html' } }
 	};
 	if (tile.sizing) masl.sizing = tile.sizing;
+	if (tile.backgroundColor) masl.background_color = tile.backgroundColor;
 	net.seed(actor.did, 'ing.dasl.masl', tile.rkey, {
 		$type: 'ing.dasl.masl',
 		cid: net.nextCid(),

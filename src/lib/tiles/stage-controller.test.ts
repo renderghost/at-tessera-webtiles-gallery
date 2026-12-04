@@ -5,7 +5,7 @@ import { StageController, type StageItem, type StageOptions, type StageTile } fr
 import type { FrameHost } from './frame-host';
 
 class FakeTile extends EventTarget implements StageTile {
-	manifest = { name: 'Fake' };
+	manifest: { name?: string; background_color?: string } = { name: 'Fake' };
 	renders = 0;
 	close = vi.fn(async () => true);
 	renderContent(): HTMLIFrameElement {
@@ -223,6 +223,21 @@ describe('StageController', () => {
 		expect(versions).toHaveLength(2);
 		expect(host.mounted.get('t0')).not.toBe(first);
 		expect(stage.titles[items[0].uri]).toBe('v2');
+	});
+
+	it('remembers a running tile’s background colour from its manifest, for the bands around it', async () => {
+		const { stage, items, flush } = setup(2, {
+			load: async () => {
+				const t = new FakeTile();
+				t.manifest = { name: 'Six Count', background_color: '#1d1a16' };
+				return t;
+			}
+		});
+		stage.goTo(0, { animate: false });
+		await flush();
+		expect(stage.backgrounds[items[0].uri]).toBe('#1d1a16');
+		stage.reload(items[0].uri);
+		expect(stage.backgrounds[items[0].uri]).toBeUndefined();
 	});
 
 	it('a tile error offers retry, and retry renders the tile again', async () => {

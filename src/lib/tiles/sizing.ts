@@ -7,15 +7,10 @@ const FLOOR = 48;
 const ratio = (w?: number, h?: number) =>
 	typeof w === 'number' && typeof h === 'number' && w > 0 && h > 0 && Number.isFinite(w / h) ? w / h : undefined;
 
-/** Aspect ratio, by preference: settled size (unless content-height), declared size, first sized screenshot, fallback. */
-export function aspectOf(
-	input: { sizing?: MaslSizing; screenshots?: { width?: number; height?: number }[]; settled?: Size },
-	fallback: number
-): number {
-	const { sizing, screenshots, settled } = input;
-	const contentHeight = sizing?.fit === 'height';
+/** The shape to offer a tile (§6.3), by preference: declared size, first sized screenshot, fallback. */
+export function aspectOf(input: { sizing?: MaslSizing; screenshots?: { width?: number; height?: number }[] }, fallback: number): number {
+	const { sizing, screenshots } = input;
 	const candidates = [
-		contentHeight ? undefined : ratio(settled?.width, settled?.height),
 		ratio(sizing?.width, sizing?.height),
 		...(screenshots ?? []).map((s) => ratio(s.width, s.height))
 	];
@@ -56,9 +51,47 @@ export function frameRequest(box: Size, sizing?: MaslSizing): { limits: SizeLimi
 	return { limits, want };
 }
 
-/** Uniform scale that fits a frame of `frame` size into `box`: min of the two ratios, at least 0.05. */
-export function frameScale(box: Size, frame: Size): number {
-	const s = Math.min(box.width / frame.width, box.height / frame.height);
-	if (!Number.isFinite(s) || s <= 0) return 1;
-	return Math.max(0.05, s);
+/** A stage this tall shows tiles at the size their authors designed them for (§6.1). */
+export const REFERENCE_HEIGHT = 800;
+/** Taller stages zoom every tile up together, to at most this. */
+export const MAX_ZOOM = 1.5;
+const MIN_SCALE = 0.05;
+
+/** The one zoom every tile on this stage is drawn at: H ÷ 800, between 1 and 1.5. */
+export function stageZoom(zone: Size): number {
+	const z = zone.height / REFERENCE_HEIGHT;
+	return Number.isFinite(z) ? Math.min(MAX_ZOOM, Math.max(1, z)) : 1;
+}
+
+/** What a tile that can resize is offered, in its own pixels: its box at the zoom, full height. */
+export function roomFor(aspect: number, zone: Size, zoom: number): Size {
+	return { width: Math.min(zone.height * aspect, zone.width) / zoom, height: zone.height / zoom };
+}
+
+/**
+ * How a frame sits on the stage. `box` is its space on the stage (always the zone's full height);
+ * `view` is that space in the tile's own pixels, the window the frame is centred in or scrolls in.
+ */
+export interface TileFit {
+	box: Size;
+	scale: number;
+	view: Size;
+	frame: Size;
+	scrolls: boolean;
+}
+
+/** Draws a frame at the zoom, or smaller only when it is wider than the zone (§6.1, §6.3). */
+export function fitTile(frame: Size, zone: Size, zoom: number): TileFit {
+	if (!(positive(frame.width) && positive(frame.height))) {
+		return { box: { ...zone }, scale: 1, view: { ...zone }, frame: { ...zone }, scrolls: false };
+	}
+	const scale = Math.max(MIN_SCALE, Math.min(zoom, zone.width / frame.width));
+	const view = { width: frame.width, height: zone.height / scale };
+	return {
+		box: { width: frame.width * scale, height: zone.height },
+		scale,
+		view,
+		frame: { width: frame.width, height: frame.height },
+		scrolls: frame.height > view.height + 0.5
+	};
 }

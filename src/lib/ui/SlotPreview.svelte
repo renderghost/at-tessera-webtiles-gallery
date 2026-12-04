@@ -9,15 +9,21 @@
 		item: StageItem;
 		name: string;
 		status: SlotState;
+		/** The tile's own shape, for picking a screenshot. */
 		aspect: number;
+		/** How much of the card's height the running tile covers: a screenshot is drawn that tall, centred. */
+		fill?: number;
+		/** The bands' colour (§6.1), already checked; also the card's colour when there is no screenshot. */
+		background?: string;
 		onAction: (action: SlotAction) => void;
 	}
-	let { item, name, status, aspect, onAction }: Props = $props();
+	let { item, name, status, aspect, fill = 1, background: bands, onAction }: Props = $props();
 
 	const preview = $derived(pickPreview(item.preview ?? { screenshots: [] }, aspect));
 	const background = $derived(
-		safeColour(item.preview?.backgroundColor) ?? safeColour(item.preview?.themeColor) ?? 'var(--surface-raised)'
+		bands ?? safeColour(item.preview?.backgroundColor) ?? safeColour(item.preview?.themeColor) ?? 'var(--surface-raised)'
 	);
+	const shotFill = $derived(Number.isFinite(fill) && fill > 0 ? Math.min(fill, 1) : 1);
 	const glyph = $derived(item.emoji ?? (graphemes(name.trim())[0] ?? '◇').toLocaleUpperCase());
 	let failed = $state(false);
 	$effect(() => {
@@ -30,6 +36,8 @@
 	{#if preview.kind === 'screenshot' && !failed}
 		<img
 			class="shot"
+			style:top="{(1 - shotFill) * 50}%"
+			style:height="{shotFill * 100}%"
 			src={preview.url}
 			alt=""
 			loading="lazy"
@@ -74,9 +82,12 @@
 		outline-offset: -1px;
 	}
 	.shot {
+		position: absolute;
+		left: 0;
 		width: 100%;
-		height: 100%;
 		object-fit: cover;
+		/* A tall tile shows its top first, as the running tile does. */
+		object-position: center top;
 		display: block;
 		user-select: none;
 	}
