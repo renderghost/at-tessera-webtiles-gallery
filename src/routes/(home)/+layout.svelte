@@ -61,7 +61,7 @@
 		const online = connection.online;
 		if (online && !wasOnline) {
 			const s = untrack(() => store);
-			if (s && !s.loading && (s.readOnly || s.notice?.kind === 'offline')) void s.load({ quiet: true });
+			if (s && !s.loading && (s.readOnly || s.notice?.kind === 'offline' || s.notice?.kind === 'unreachable')) void s.load({ quiet: true });
 		}
 		wasOnline = online;
 	});
@@ -82,6 +82,7 @@
 		unavailable = false;
 		if (!did) return;
 		let cancelled = false;
+		let opened: GalleryStore | undefined;
 		const open = (reader: RepoReader, writer?: RepoWriter) => {
 			const next = new GalleryStore({
 				reader,
@@ -89,7 +90,7 @@
 				confirmFirstWrite: () => firstWrite?.open() ?? Promise.resolve(false),
 				onAuthExpired: () => session.markExpired()
 			});
-			store = next;
+			store = opened = next;
 			void next.load();
 		};
 		// Read once: the session ending later leaves this store in place, which then refuses edits itself.
@@ -101,7 +102,10 @@
 				(actor) => !cancelled && open(publicRepo(actor)),
 				() => !cancelled && (unavailable = true)
 			);
-		return () => (cancelled = true);
+		return () => {
+			cancelled = true;
+			opened?.dispose();
+		};
 	});
 
 	function openDirectory() {
@@ -136,7 +140,7 @@
 		for (const p of pages) {
 			const entry = p.tiles.find((t) => t.uri === tile.uri);
 			if (!entry) continue;
-			reveal = { page: p.rkey, key: entry.id };
+			reveal = { page: p.rkey, key: entry.id, reload: true };
 			closeDirectory();
 			return true;
 		}

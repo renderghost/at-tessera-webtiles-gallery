@@ -65,7 +65,7 @@ export function mothership(): TileMothership {
 	return instance;
 }
 
-const records = new Map<string, Promise<Tile>>();
+const records = new Map<string, { uri: string; tile: Promise<Tile> }>();
 
 /**
  * The tile at an at:// URI (with a DID). Cached for the session under `cacheKey` (the URI unless
@@ -73,23 +73,28 @@ const records = new Map<string, Promise<Tile>>();
  * Failures are not cached, so retry works.
  */
 export function loadTileRecord(uri: string, cacheKey: string = uri): Promise<Tile> {
-	let pending = records.get(cacheKey);
-	if (!pending) {
-		pending = mothership()
-			.loadTile(uri, {})
-			.then((tile) => {
-				if (!tile) throw new TileLoadError('record-invalid', `${uri} is not a tile`);
-				return tile;
-			});
-		pending.catch(() => records.delete(cacheKey));
-		records.set(cacheKey, pending);
-	}
-	return pending;
+	const cached = records.get(cacheKey);
+	if (cached) return cached.tile;
+	const tile = mothership()
+		.loadTile(uri, {})
+		.then((tile) => {
+			if (!tile) throw new TileLoadError('record-invalid', `${uri} is not a tile`);
+			return tile;
+		});
+	const entry = { uri, tile };
+	tile.catch(() => records.get(cacheKey) === entry && records.delete(cacheKey));
+	records.set(cacheKey, entry);
+	return tile;
 }
 
 /** Drops a cached tile so the next load fetches the author's current record. */
 export function forgetTile(cacheKey: string): void {
 	records.delete(cacheKey);
+}
+
+/** Drops every cached copy of a tile, whatever entry it was loaded for (its author published a new version). */
+export function forgetTileUri(uri: string): void {
+	for (const [key, entry] of records) if (entry.uri === uri) records.delete(key);
 }
 
 /** A tile from a .tile file's bytes (uploads and their preview); every block is checked against its CID. */

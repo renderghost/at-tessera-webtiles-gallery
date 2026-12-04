@@ -28,7 +28,10 @@ function fakeHost() {
 
 const item = (key: string): StageItem => ({ key, uri: `at://did:plc:x/ing.dasl.masl/${key}`, name: key.toUpperCase(), preview: null });
 
-function setup(n = 5, opts: { load?: (uri: string, key: string) => Promise<StageTile>; seen?: StageOptions['seen'] } = {}) {
+function setup(
+	n = 5,
+	opts: { load?: (uri: string, key: string) => Promise<StageTile>; seen?: StageOptions['seen']; forgetUri?: StageOptions['forgetUri'] } = {}
+) {
 	const tiles = new Map<string, FakeTile>();
 	const host = fakeHost();
 	let clock = 0;
@@ -47,6 +50,7 @@ function setup(n = 5, opts: { load?: (uri: string, key: string) => Promise<Stage
 		reducedMotion: () => false,
 		loadTile: load,
 		forget: vi.fn(),
+		forgetUri: opts.forgetUri ?? vi.fn(),
 		now: () => clock,
 		raf: (cb) => {
 			frames.push(cb);
@@ -195,6 +199,32 @@ describe('StageController', () => {
 		expect(stage.states[items[0].key]).toMatchObject({ kind: 'error', reason: 'missing', action: 'remove' });
 	});
 
+	it('reload runs the author’s new version: the live copy restarts from a fresh record, and copies elsewhere are forgotten', async () => {
+		const forgetUri = vi.fn();
+		const versions: FakeTile[] = [];
+		const { stage, host, items, flush } = setup(3, {
+			forgetUri,
+			load: async () => {
+				const t = new FakeTile();
+				t.manifest = { name: `v${versions.length + 1}` };
+				versions.push(t);
+				return t;
+			}
+		});
+		stage.goTo(0, { animate: false });
+		await flush();
+		expect(versions).toHaveLength(1);
+		const first = host.mounted.get('t0');
+
+		stage.reload(items[0].uri);
+		await flush();
+		expect(forgetUri).toHaveBeenCalledWith(items[0].uri);
+		expect(versions[0].close).toHaveBeenCalled();
+		expect(versions).toHaveLength(2);
+		expect(host.mounted.get('t0')).not.toBe(first);
+		expect(stage.titles[items[0].uri]).toBe('v2');
+	});
+
 	it('a tile error offers retry, and retry renders the tile again', async () => {
 		const { stage, tiles, items, host, flush } = setup(2);
 		stage.goTo(0, { animate: false });
@@ -264,6 +294,43 @@ describe('StageController.updated', () => {
 		};
 	}
 	const withCid = (cid: string | undefined) => async () => Object.assign(new FakeTile(), { manifestCid: cid });
+
+	it('every tile on the page is checked for changes, not only the one in view (§5.6)', async () => {
+		const seen = seenFake(new Set([item('t3').uri]));
+		const { stage, items, flush } = setup(5, { seen, load: withCid('bafyNew') });
+		await flush();
+		await flush();
+		expect(new Set(seen.observed.map(([uri]) => uri))).toEqual(new Set(items.map((it) => it.uri)));
+		expect(stage.index).toBe(0);
+		expect(stage.isUpdated(items[3])).toBe(true);
+		expect(stage.isUpdated(items[1])).toBe(false);
+	});
+
+	it('checks each page’s tiles once, a few at a time, and not while offline', async () => {
+		const seen = seenFake(new Set());
+		let inFlight = 0;
+		let most = 0;
+		const load = async () => {
+			most = Math.max(most, ++inFlight);
+			await new Promise((r) => setTimeout(r, 0));
+			inFlight--;
+			return Object.assign(new FakeTile(), { manifestCid: 'bafyA' });
+		};
+		const { stage, items, flush } = setup(8, { seen, load });
+		for (let i = 0; i < 6; i++) await flush();
+		// The one in view, and three more.
+		expect(most).toBeLessThanOrEqual(4);
+		expect(seen.observed).toHaveLength(8);
+
+		stage.setItems([...items]);
+		for (let i = 0; i < 3; i++) await flush();
+		expect(seen.observed).toHaveLength(8);
+
+		stage.setOffline(true);
+		stage.setItems([...items, item('t9')]);
+		for (let i = 0; i < 3; i++) await flush();
+		expect(seen.observed.map(([uri]) => uri)).not.toContain(item('t9').uri);
+	});
 
 	it('a loaded tile whose manifest changed is marked updated, by URI, until acknowledged', async () => {
 		const seen = seenFake(new Set([item('t0').uri]));

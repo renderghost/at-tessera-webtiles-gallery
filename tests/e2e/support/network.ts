@@ -79,18 +79,21 @@ export class MockAtNetwork {
 	}
 
 	async install(): Promise<this> {
+		// On the context, so the app's service worker is answered too (Chromium routes a worker's
+		// own fetches there, not through the page's routes). A test's page routes still come first.
+		const ctx = this.page.context();
 		// Registered first, so it has the lowest precedence: everything unmatched is refused.
-		await this.page.route(/^https:\/\//, (route) => route.abort('blockedbyclient'));
-		await this.page.route('https://cloudflare-dns.com/dns-query**', (route) => this.#doh(route));
-		await this.page.route('**/.well-known/atproto-did', (route) => route.fulfill({ status: 404, body: '' }));
-		await this.page.route('https://plc.directory/**', (route) => this.#plc(route));
-		await this.page.route(`${PDS}/xrpc/**`, (route) => this.#pds(route));
-		await this.page.route(`${RELAY}/xrpc/com.atproto.sync.listReposByCollection**`, (route) => {
+		await ctx.route(/^https:\/\//, (route) => route.abort('blockedbyclient'));
+		await ctx.route('https://cloudflare-dns.com/dns-query**', (route) => this.#doh(route));
+		await ctx.route('**/.well-known/atproto-did', (route) => route.fulfill({ status: 404, body: '' }));
+		await ctx.route('https://plc.directory/**', (route) => this.#plc(route));
+		await ctx.route(`${PDS}/xrpc/**`, (route) => this.#pds(route));
+		await ctx.route(`${RELAY}/xrpc/com.atproto.sync.listReposByCollection**`, (route) => {
 			const nsid = new URL(route.request().url()).searchParams.get('collection') ?? '';
 			const repos = [...this.repos.entries()].filter(([, colls]) => (colls.get(nsid)?.size ?? 0) > 0).map(([did]) => ({ did }));
 			return json(route, { repos });
 		});
-		await this.page.route('https://appmosphe.re/**', (route) => {
+		await ctx.route('https://appmosphe.re/**', (route) => {
 			const answer = this.appmosphere(new URL(route.request().url()));
 			return answer ? json(route, answer.body, answer.status) : json(route, { error: 'NotFound' }, 404);
 		});

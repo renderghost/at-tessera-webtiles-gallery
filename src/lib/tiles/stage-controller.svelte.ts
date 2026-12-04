@@ -12,6 +12,7 @@ import {
 	OFFLINE_STATE,
 	UNSUPPORTED_STATE,
 	forgetTile,
+	forgetTileUri,
 	loadTileRecord,
 	stateForLoadError,
 	stateForTileError,
@@ -29,6 +30,9 @@ export interface StageItem {
 }
 
 /** What the stage needs of a loaded tile (a `Tile` from @dasl/tile-loader). */
+/** Records read at once when checking a page's tiles for new versions. */
+const SURVEY_AT_ONCE = 3;
+
 export interface StageTile extends EventTarget {
 	readonly manifest?: { name?: string; sizing?: MaslSizing };
 	/** The CID of its manifest alone: changes when its author publishes a new version. */
@@ -44,6 +48,8 @@ export interface StageOptions {
 	/** Loads the tile for one gallery entry: each entry runs its own copy (spec §5.3). */
 	loadTile?: (uri: string, key: string) => Promise<StageTile>;
 	forget?: (key: string) => void;
+	/** Forgets every cached copy of a tile, on any page. */
+	forgetUri?: (uri: string) => void;
 	/** Wires size negotiation and links to a freshly mounted frame; returns its clean-up. */
 	attach?: (tile: StageTile, frame: HTMLIFrameElement, item: StageItem) => (() => void) | void;
 	now?: () => number;
@@ -113,6 +119,7 @@ export class StageController {
 	#reducedMotion: () => boolean;
 	#load: (uri: string, key: string) => Promise<StageTile>;
 	#forget: (key: string) => void;
+	#forgetUri: (uri: string) => void;
 	#attach: StageOptions['attach'];
 	#now: () => number;
 	#raf: (cb: FrameRequestCallback) => number;
@@ -121,6 +128,8 @@ export class StageController {
 	#unsupported: boolean;
 	#seen: StageOptions['seen'];
 	#offline = false;
+	/** Entries whose record has been checked for a new version this session (§5.6). */
+	#surveyed = new Set<string>();
 
 	#live = new Map<string, Live>();
 	#tracker = new DragTracker();
@@ -136,6 +145,7 @@ export class StageController {
 		this.#reducedMotion = opts.reducedMotion;
 		this.#load = opts.loadTile ?? loadTileRecord;
 		this.#forget = opts.forget ?? forgetTile;
+		this.#forgetUri = opts.forgetUri ?? forgetTileUri;
 		this.#attach = opts.attach;
 		this.#now = opts.now ?? (() => performance.now());
 		this.#raf = opts.raf ?? ((cb) => requestAnimationFrame(cb));
@@ -190,12 +200,46 @@ export class StageController {
 		if (i < 0) i = keepKey === null ? 0 : this.#clamp(this.index);
 		if (i === this.index && this.index < this.count) {
 			if (!this.#anim) this.settle();
-			return;
+		} else {
+			this.#stop();
+			this.index = i;
+			this.position = i;
+			this.settle();
 		}
-		this.#stop();
-		this.index = i;
-		this.position = i;
-		this.settle();
+		this.#survey();
+	}
+
+	/**
+	 * Reads the record of every tile on the page, a few at a time, so one its author has changed says
+	 * so in the tabs before it's looked at (§5.6). Only records: nothing runs until it's in view, and
+	 * the copy read is the one that runs then.
+	 */
+	#survey(): void {
+		if (!this.#seen || this.#offline || this.#unsupported) return;
+		// A tile already starting is checked as it loads.
+		const queue = this.items.filter((it) => !this.#surveyed.has(it.key) && !this.#live.has(it.key));
+		for (const it of queue) this.#surveyed.add(it.key);
+		let next = 0;
+		const work = async (): Promise<void> => {
+			for (let item = queue[next++]; item; item = queue[next++]) {
+				try {
+					this.#observe(item.uri, await this.#load(item.uri, item.key));
+				} catch {
+					// Its slot says why when it's shown; try again on the next visit.
+					this.#surveyed.delete(item.key);
+				}
+			}
+		};
+		for (let n = 0; n < SURVEY_AT_ONCE; n++) void work();
+	}
+
+	#observe(uri: string, tile: StageTile): void {
+		const manifestCid = tile.manifestCid;
+		if (!manifestCid || !this.#seen) return;
+		this.#seen.observe(uri, manifestCid).then(
+			(changed) => changed && (this.updated[uri] = true),
+			() => undefined
+		);
 	}
 
 	goTo(index: number, opts: { animate?: boolean } = {}): void {
@@ -293,7 +337,10 @@ export class StageController {
 			if (offline && why === 'unreachable') this.states[key] = OFFLINE_STATE;
 			else if (!offline && (why === 'offline' || why === 'unreachable')) this.states[key] = IDLE;
 		}
-		if (!offline) this.settle();
+		if (!offline) {
+			this.settle();
+			this.#survey();
+		}
 	}
 
 	retry(key: string): void {
@@ -307,6 +354,18 @@ export class StageController {
 		void closed.then(() => {
 			if (this.current?.key === key && !this.#live.has(key)) this.settle();
 		});
+	}
+
+	/**
+	 * Its author has published a new version (§5.5): every copy here starts again from the current
+	 * record, and copies on other pages load it when next shown.
+	 */
+	reload(uri: string): void {
+		this.#forgetUri(uri);
+		for (const item of this.items) if (item.uri === uri) this.#surveyed.delete(item.key);
+		delete this.titles[uri];
+		delete this.sizings[uri];
+		for (const item of this.items) if (item.uri === uri) this.retry(item.key);
 	}
 
 	/** Closes every live tile (the stage is going away). */
@@ -384,12 +443,7 @@ export class StageController {
 				if (name && !this.titles[uri]) this.titles[uri] = name;
 				const sizing = tile.manifest?.sizing;
 				if (sizing && !this.sizings[uri]) this.sizings[uri] = sizing;
-				const manifestCid = tile.manifestCid;
-				if (manifestCid && this.#seen)
-					this.#seen.observe(uri, manifestCid).then(
-						(changed) => changed && (this.updated[uri] = true),
-						() => undefined
-					);
+				this.#observe(uri, tile);
 				const signal = entry.ac.signal;
 				tile.addEventListener('load', () => (this.states[key] = LIVE), { signal });
 				tile.addEventListener('error', (ev) => (this.states[key] = stateForTileError(ev)), { signal });

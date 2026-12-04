@@ -112,12 +112,14 @@ describe('GalleryStore', () => {
 		const cache = memoryCache();
 		await makeStore(repo, { cache }).load();
 		repo.readError = new RepoError('network', 'offline');
-		const store = makeStore(repo, { cache });
+		let onLine = false;
+		const store = makeStore(repo, { cache, isOnline: () => onLine });
 		await store.load();
 		expect(store.readOnly).toBe(true);
 		expect(store.notice?.kind).toBe('offline');
 
 		repo.readError = undefined;
+		onLine = true;
 		const reloading = store.load({ quiet: true });
 		// Still showing the gallery while it asks.
 		expect(store.loading).toBe(false);
@@ -125,6 +127,75 @@ describe('GalleryStore', () => {
 		expect(store.readOnly).toBe(false);
 		expect(store.notice).toBeNull();
 		expect(store.gallery.pages.map((p) => p.name)).toEqual(['Home', 'Games']);
+	});
+
+	it('a load that fails while online says the server could not be reached, and keeps trying until it answers', async () => {
+		const repo = seededRepo();
+		const cache = memoryCache();
+		await makeStore(repo, { cache }).load();
+		repo.readError = new RepoError('unknown', 'Bad gateway', 502);
+		const timers: { fn: () => void; ms: number }[] = [];
+		const store = makeStore(repo, { cache, schedule: (fn, ms) => void timers.push({ fn, ms }) });
+		await store.load();
+		expect(store.readOnly).toBe(true);
+		expect(store.notice?.kind).toBe('unreachable');
+		expect(store.notice?.message).toMatch(/Couldn’t reach your server/);
+		expect(timers.map((t) => t.ms)).toEqual([2000]);
+
+		// Still down: it waits longer before the next try.
+		timers.shift()!.fn();
+		await vi.waitFor(() => expect(timers.map((t) => t.ms)).toEqual([5000]));
+
+		repo.readError = undefined;
+		timers.shift()!.fn();
+		await vi.waitFor(() => expect(store.readOnly).toBe(false));
+		expect(store.notice).toBeNull();
+		expect(timers).toEqual([]);
+		expect(store.gallery.pages.map((p) => p.name)).toEqual(['Home', 'Games']);
+	});
+
+	it('a load that fails while offline waits for the connection instead of retrying', async () => {
+		const repo = seededRepo();
+		repo.readError = new RepoError('network', 'offline');
+		const timers: number[] = [];
+		const store = makeStore(repo, { isOnline: () => false, schedule: (_fn, ms) => void timers.push(ms) });
+		await store.load();
+		expect(timers).toEqual([]);
+	});
+
+	it('a load that fails with no saved copy keeps trying too', async () => {
+		const repo = seededRepo();
+		repo.readError = new RepoError('network', 'fetch failed');
+		const timers: (() => void)[] = [];
+		const store = makeStore(repo, { schedule: (fn) => void timers.push(fn) });
+		await store.load();
+		expect(store.loadError).toBeTruthy();
+		repo.readError = undefined;
+		timers.shift()!();
+		await vi.waitFor(() => expect(store.loadError).toBeNull());
+		expect(store.readOnly).toBe(false);
+	});
+
+	it('a disposed store stops retrying', async () => {
+		const repo = seededRepo();
+		repo.readError = new RepoError('network', 'fetch failed');
+		const timers: (() => void)[] = [];
+		const store = makeStore(repo, { schedule: (fn) => void timers.push(fn) });
+		await store.load();
+		const reads = vi.spyOn(repo, 'getRecord');
+		store.dispose();
+		timers.shift()!();
+		await Promise.resolve();
+		expect(reads).not.toHaveBeenCalled();
+	});
+
+	it('an ended session is not retried', async () => {
+		const repo = seededRepo();
+		repo.readError = new RepoError('auth', 'expired', 401);
+		const timers: number[] = [];
+		const store = makeStore(repo, { schedule: (_fn, ms) => void timers.push(ms) });
+		await store.load();
+		expect(timers).toEqual([]);
 	});
 
 	it('loads and validates the gallery', async () => {
@@ -348,7 +419,7 @@ describe('GalleryStore', () => {
 		await first.load();
 
 		repo.readError = new RepoError('network', 'offline');
-		const second = makeStore(repo, { cache });
+		const second = makeStore(repo, { cache, isOnline: () => false });
 		await second.load();
 		expect(second.gallery.pages.map((p) => p.rkey)).toEqual(['p1', 'p2']);
 		expect(second.readOnly).toBe(true);

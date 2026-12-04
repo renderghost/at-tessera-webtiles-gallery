@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from './support/fixtures';
 import { ALICE, BOB, type MockAtNetwork } from './support/network';
 import { useTestSession } from './support/test-session';
-import { COUNTER, publishTile, seedGallery, serveDirectory } from './support/tiles';
+import { COUNTER, publishTile, seedGallery, serveDirectory, tileFrame } from './support/tiles';
 
 const HOME = '3home00000001';
 const PAGE = 'host.renderg.tessera.page';
@@ -115,4 +115,34 @@ test('re-upload offers update', async ({ page, net }) => {
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	expect(pageUris(net)).toEqual([counter, hello]);
 	await expect(page.getByTestId('stage')).toHaveAttribute('data-index', '1');
+});
+
+test('an update you publish runs at once, not the version it replaced', async ({ page, net }) => {
+	const counter = await publishTile(net, BOB, COUNTER);
+	const hello = await publishTile(net, ALICE, { rkey: '3hello0000001', name: 'Hello', html: '<!doctype html><title>Hello</title><h1 id="old">Old hello</h1>' });
+	// A record's cid is the DRISL CID of its tile: give this one a well-formed one, as Tessera would.
+	(net.record(ALICE.did, TILE, '3hello0000001')!.value as { cid: string }).cid = 'bafyreigmj7wv7tcslavrwybvxf2bwn27i7igjkwilmp4tvj5kxd7pprm4m';
+	seedGallery(net, ALICE, [{ rkey: HOME, name: 'Home', tiles: [counter, hello] }]);
+	serveDirectory(net, []);
+	await useTestSession(page, ALICE);
+	await page.goto('/');
+	await expect(page.getByTestId('stage')).toBeVisible();
+
+	// The old version is running.
+	await page.keyboard.press('ArrowRight');
+	await tileFrame(page, '#old');
+
+	await page.keyboard.press('End');
+	await page.getByTestId('plus-card').click();
+	await page.getByRole('dialog', { name: 'Add tiles' }).getByRole('button', { name: 'Upload .tile' }).click();
+	const form = page.getByRole('dialog', { name: 'Upload a .tile' });
+	await form.getByLabel('Choose a .tile file').setInputFiles(HELLO);
+	await expect(form.getByRole('radio', { name: /Update it/ })).toBeChecked();
+	await form.getByRole('button', { name: 'Publish…' }).click();
+	await page.getByRole('dialog', { name: /^Publish ‘Hello’ publicly/ }).getByRole('button', { name: 'Publish' }).click();
+
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(page.getByTestId('stage')).toHaveAttribute('data-index', '1');
+	const frame = await tileFrame(page, '#hello');
+	await expect(frame.locator('#hello')).toHaveText('Hello from a .tile');
 });
