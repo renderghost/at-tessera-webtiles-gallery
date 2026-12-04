@@ -14,4 +14,16 @@ describe('vercel.json', () => {
 		expect(vercel.buildCommand).toBe('npm run build');
 		expect(vercel.outputDirectory).toBe('build');
 	});
+
+	/**
+	 * Every route (/oauth/callback, /directory, /@handle) is the one fallback page. Vercel only
+	 * rewrites to a path its file system serves, and cleanUrls serves index.html as "index", not
+	 * "index.html": with both, every route but / was a 404.
+	 */
+	it('sends every route to the fallback page under a path Vercel actually serves', () => {
+		const served = (file: string) => '/' + (vercel.cleanUrls ? file.replace(/\.html$/, '') : file);
+		const fallback = vercel.rewrites.find((r: { source: string }) => r.source === '/(.*)');
+		expect(fallback).toBeDefined();
+		expect(fallback.destination).toBe(served('index.html'));
+	});
 });

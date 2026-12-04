@@ -34,7 +34,7 @@ Keep the record **DNS only**. With Cloudflare's proxy on, Vercel can't issue the
 
 Within a few minutes Vercel's Domains page shows the domain as valid and issues a certificate. Then check:
 
-- `https://tessera.renderg.host` loads.
+- `https://tessera.renderg.host` loads, and so does a deep link such as `https://tessera.renderg.host/directory` (a 404 there means the single-page fallback isn't working, and sign-in will fail at `/oauth/callback`).
 - `https://tessera.renderg.host/oauth-client-metadata.json` returns JSON whose `client_id` is that same URL.
 - Signing in takes you to your PDS and back.
 
