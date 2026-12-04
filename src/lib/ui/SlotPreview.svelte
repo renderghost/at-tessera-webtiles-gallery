@@ -57,7 +57,7 @@
 		</div>
 	{/if}
 	{#if status.kind === 'loading'}
-		<span class="loading" aria-label="Starting {name}"></span>
+		<span class="loading" role="img" aria-label="Starting {name}"></span>
 	{:else if status.kind === 'error'}
 		<SlotError error={status} {onAction} />
 	{/if}

@@ -24,7 +24,8 @@ test('test session shows signed-in state', async ({ page, net }) => {
 	await useTestSession(page, ALICE);
 	await page.goto('/');
 	await expect(page.getByTestId('account-handle')).toHaveText('@alice.test');
-	await page.getByRole('button', { name: 'Sign out' }).click();
+	await page.getByRole('button', { name: 'Settings for @alice.test' }).click();
+	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 	await expect(page.getByLabel('Your handle')).toBeVisible();
 });
 

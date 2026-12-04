@@ -14,6 +14,7 @@
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import Rows from 'phosphor-svelte/lib/Rows';
 	import DirectorySheet from '#lib/ui/DirectorySheet.svelte';
+	import GallerySkeleton from '#lib/ui/GallerySkeleton.svelte';
 	import OfflineBanner from '#lib/ui/OfflineBanner.svelte';
 	import { connection } from '#lib/util/connection.svelte.js';
 	import EditModeToggle from '#lib/ui/EditModeToggle.svelte';
@@ -182,6 +183,8 @@
 				{editing}
 				bind:organising
 			/>
+		{:else}
+			<GallerySkeleton />
 		{/if}
 	{:else if session.status !== 'loading'}
 		<Landing />

@@ -5,6 +5,7 @@
 	import { publicRepo } from '#lib/at/repo.js';
 	import { GalleryStore } from '#lib/gallery/store.svelte.js';
 	import AppShell from './AppShell.svelte';
+	import GallerySkeleton from './GallerySkeleton.svelte';
 	import GalleryView from './GalleryView.svelte';
 
 	let { actorParam, pageRkey }: { actorParam: string; pageRkey?: string } = $props();
@@ -48,6 +49,8 @@
 		<p class="status" role="alert">{store.loadError}</p>
 	{:else if store && !store.loading}
 		<GalleryView {store} editable={false} initialPage={pageRkey} onOpenDirectory={() => goto('/directory')} />
+	{:else}
+		<GallerySkeleton label="Loading {name}’s tiles" />
 	{/if}
 </AppShell>
 

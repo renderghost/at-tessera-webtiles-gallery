@@ -116,12 +116,18 @@ button {
 }
 
 :focus-visible {
-	outline: 3px solid var(--accent);
+	outline: 2px solid var(--accent);
 	outline-offset: 2px;
 }
 
 ::selection {
 	background: var(--accent-soft);
+}
+
+h1,
+h2,
+h3 {
+	text-wrap: balance;
 }
 
 .visually-hidden {

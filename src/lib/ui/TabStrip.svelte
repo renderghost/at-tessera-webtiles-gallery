@@ -209,7 +209,7 @@
 		align-items: center;
 		gap: var(--space-2);
 		max-width: 220px;
-		min-height: 40px;
+		min-height: var(--target);
 		padding: 0 var(--space-3);
 		border: 1.5px solid transparent;
 		border-radius: var(--radius-pill);
@@ -259,8 +259,10 @@
 		display: grid;
 		place-items: center;
 		flex: none;
-		width: 28px;
-		height: 28px;
+		/* 44 px to touch (§12), though the badge reads small. */
+		width: var(--target);
+		height: var(--target);
+		margin-inline-end: calc(-1 * var(--space-2));
 		border: 0;
 		border-radius: var(--radius-pill);
 		background: transparent;

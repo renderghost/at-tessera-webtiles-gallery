@@ -1,0 +1,4 @@
+/* Visual baselines: running tiles are their authors' pixels, so they're left out. */
+iframe {
+	visibility: hidden !important;
+}

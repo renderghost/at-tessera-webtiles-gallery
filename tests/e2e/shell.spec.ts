@@ -109,3 +109,24 @@ test('first run shows Add your first tile', async ({ page, net }) => {
 	await expect(page.getByTestId('plus-card')).toBeVisible();
 	await expect(page.getByText('Add your first tile')).toBeVisible();
 });
+
+test('the gallery shows its shape while it loads', async ({ page, net }) => {
+	const plain = await publishTile(net, BOB, PLAIN);
+	seedGallery(net, ALICE, [{ rkey: '3home00000001', name: 'Home', tiles: [plain] }]);
+	let release!: () => void;
+	const held = new Promise<void>((r) => (release = r));
+	// Registered after the mock, so it answers first: hold the gallery's records back.
+	await page.route('**/xrpc/com.atproto.repo.listRecords**', async (route) => {
+		await held;
+		await route.fallback();
+	});
+	await useTestSession(page, ALICE);
+	await page.goto('/');
+	const skeleton = page.getByTestId('gallery-skeleton');
+	await expect(skeleton).toBeVisible();
+	await expect(skeleton).toHaveAttribute('aria-busy', 'true');
+	await expect(skeleton).toHaveAccessibleName('Loading your gallery');
+	release();
+	await expect(page.getByTestId('stage')).toBeVisible();
+	await expect(skeleton).toHaveCount(0);
+});

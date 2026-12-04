@@ -73,7 +73,7 @@
 	.name-field {
 		width: 100%;
 		min-width: 0;
-		min-height: 36px;
+		min-height: var(--target);
 		padding: 0 var(--space-2);
 		border: 1.5px solid var(--line);
 		border-radius: 8px;

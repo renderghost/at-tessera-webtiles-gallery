@@ -540,8 +540,9 @@
 		display: grid;
 		place-items: center;
 		flex: none;
-		width: 28px;
-		height: 40px;
+		/* Every control here is at least 44 px square (§12). */
+		width: var(--target);
+		height: var(--target);
 		padding: 0;
 		border: 0;
 		border-radius: var(--radius-control);
@@ -559,7 +560,7 @@
 		gap: 4px;
 		flex: none;
 		min-width: 52px;
-		height: 40px;
+		height: var(--target);
 		padding: 0 var(--space-2);
 		border: 0;
 		border-radius: 8px;
@@ -589,8 +590,8 @@
 		display: grid;
 		place-items: center;
 		flex: none;
-		width: 40px;
-		height: 40px;
+		width: var(--target);
+		height: var(--target);
 		border: 1.5px solid var(--line);
 		border-radius: 10px;
 		background: var(--paper);
@@ -618,8 +619,8 @@
 		display: grid;
 		place-items: center;
 		flex: none;
-		width: 40px;
-		height: 40px;
+		width: var(--target);
+		height: var(--target);
 		border: 0;
 		border-radius: 10px;
 		background: transparent;

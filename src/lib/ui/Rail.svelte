@@ -308,8 +308,10 @@
 		display: grid;
 		place-items: center;
 		flex: none;
-		width: 28px;
-		height: 28px;
+		/* 44 px to touch (§12), though the badge reads small. */
+		width: var(--target);
+		height: var(--target);
+
 		border: 0;
 		border-radius: var(--radius-pill);
 		background: transparent;

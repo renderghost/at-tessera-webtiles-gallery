@@ -10,12 +10,17 @@
 		/** Shown but refused, with `note` saying why (e.g. "Already there"). */
 		disabled?: boolean;
 		note?: string;
+		/** One of a set of choices (a menuitemradio): whether it's the chosen one. */
+		checked?: boolean;
+		/** Starts a new group: a rule above it. */
+		divided?: boolean;
 		action: () => void;
 	}
 </script>
 
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import Check from 'phosphor-svelte/lib/Check';
 
 	interface Props {
 		items: MenuItem[];
@@ -100,13 +105,16 @@
 			<button
 				bind:this={buttons[i]}
 				type="button"
-				role="menuitem"
+				role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+				aria-checked={item.checked === undefined ? undefined : item.checked}
 				class:danger={item.danger}
+				class:divided={item.divided}
 				aria-disabled={item.disabled ? 'true' : undefined}
 				tabindex={i === active ? 0 : -1}
 				onfocus={() => (active = i)}
 				onclick={() => choose(item)}
 			>
+				{#if item.checked !== undefined}<span class="check" aria-hidden="true">{#if item.checked}<Check size={16} weight="bold" />{/if}</span>{/if}
 				{#if item.icon}<item.icon size={18} aria-hidden="true" />{:else if item.glyph}<span class="glyph" aria-hidden="true">{item.glyph}</span>{/if}
 				{item.label}
 				{#if item.note}<span class="note">{item.note}</span>{/if}
@@ -148,7 +156,7 @@
 		align-items: center;
 		gap: var(--space-2);
 		width: 100%;
-		min-height: 40px;
+		min-height: var(--target);
 		padding: 0 var(--space-3);
 		border: 0;
 		border-radius: 8px;
@@ -163,6 +171,24 @@
 	}
 	button.danger {
 		color: var(--danger);
+	}
+	button.divided {
+		position: relative;
+		margin-top: var(--space-2);
+	}
+	button.divided::before {
+		content: '';
+		position: absolute;
+		top: calc(-1 * var(--space-1) - 0.5px);
+		left: var(--space-2);
+		right: var(--space-2);
+		border-top: 1px solid var(--line);
+	}
+	.check {
+		display: inline-grid;
+		place-items: center;
+		width: 18px;
+		color: var(--accent);
 	}
 	button[aria-disabled='true'] {
 		color: var(--muted);
