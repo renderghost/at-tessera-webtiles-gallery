@@ -26,6 +26,12 @@ export default defineConfig({
 				PUBLIC_LOAD_DOMAIN: 'http://load.localhost:1503',
 				PUBLIC_SITE_URL: `http://127.0.0.1:${PORT}`
 			}
+		},
+		{
+			command: 'node tests/e2e/support/tile-server.mjs',
+			port: 1503,
+			reuseExistingServer: !process.env.CI,
+			timeout: 30_000
 		}
 	]
 });

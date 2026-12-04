@@ -1,0 +1,112 @@
+/**
+ * Real, runnable test tiles published into the mock PDS, and galleries that use them.
+ * Each tile is one HTML resource stored as a blob under its true CID, so the tile
+ * loader fetches, verifies and runs it exactly as it would a published tile.
+ */
+import type { Frame, Page } from '@playwright/test';
+import type { MaslSizing } from '@dasl/tile-lexicon';
+import type { MockActor, MockAtNetwork } from './network';
+
+export interface FixtureTile {
+	rkey: string;
+	name: string;
+	html: string;
+	sizing?: MaslSizing;
+}
+
+const doc = (title: string, body: string, script = '') =>
+	`<!doctype html><html lang="en"><meta charset="utf-8"><title>${title}</title>` +
+	`<style>html,body{height:100%;margin:0}body{display:grid;place-items:center;font:28px system-ui;background:#f4efe6;color:#222}</style>` +
+	`<body>${body}${script ? `<script>${script}</script>` : ''}</body></html>`;
+
+export const COUNTER: FixtureTile = {
+	rkey: '3counter00001',
+	name: 'Counter',
+	html: doc(
+		'Counter',
+		'<main><output id="count">0</output> <button id="inc" type="button">Add one</button></main>',
+		"let n=0;const o=document.getElementById('count');document.getElementById('inc').addEventListener('click',()=>{o.textContent=String(++n)});"
+	)
+};
+
+export const WIDE: FixtureTile = {
+	rkey: '3widebanner01',
+	name: 'Wide Banner',
+	html: doc('Wide Banner', '<h1 id="banner">A very wide banner</h1>'),
+	sizing: { width: 1600, height: 400 }
+};
+
+export const LINKER: FixtureTile = {
+	rkey: '3linker000001',
+	name: 'Linker',
+	html: doc('Linker', '<a id="out" href="https://example.com/page?x=1">Open example</a>')
+};
+
+export const PLAIN: FixtureTile = {
+	rkey: '3plain0000001',
+	name: 'Plain',
+	html: doc('Plain', '<p id="plain">Nothing to see</p>')
+};
+
+export const tileUri = (actor: MockActor, tile: Pick<FixtureTile, 'rkey'>) => `at://${actor.did}/ing.dasl.masl/${tile.rkey}`;
+
+export async function publishTile(net: MockAtNetwork, actor: MockActor, tile: FixtureTile): Promise<string> {
+	const blob = await net.seedBlob(new TextEncoder().encode(tile.html), 'text/html');
+	const masl: Record<string, unknown> = {
+		name: tile.name,
+		resources: { '/': { src: blob, 'content-type': 'text/html' } }
+	};
+	if (tile.sizing) masl.sizing = tile.sizing;
+	net.seed(actor.did, 'ing.dasl.masl', tile.rkey, {
+		$type: 'ing.dasl.masl',
+		cid: net.nextCid(),
+		tile: masl,
+		createdAt: '2026-11-01T00:00:00.000Z'
+	});
+	return tileUri(actor, tile);
+}
+
+export interface SeedPage {
+	rkey: string;
+	name: string;
+	emoji?: string;
+	tiles: string[];
+}
+
+/** Writes a gallery with these pages straight into the owner's repo. */
+export function seedGallery(net: MockAtNetwork, owner: MockActor, pages: SeedPage[]): void {
+	const at = '2026-11-02T00:00:00.000Z';
+	for (const p of pages) {
+		net.seed(owner.did, 'host.renderg.tessera.page', p.rkey, {
+			$type: 'host.renderg.tessera.page',
+			name: p.name,
+			...(p.emoji ? { emoji: p.emoji } : {}),
+			tiles: p.tiles.map((uri, i) => ({ id: `${p.rkey}-e${i}`, uri, addedAt: at })),
+			createdAt: at,
+			updatedAt: at
+		});
+	}
+	net.seed(owner.did, 'host.renderg.tessera.gallery', 'self', {
+		$type: 'host.renderg.tessera.gallery',
+		pages: pages.map((p) => `at://${owner.did}/host.renderg.tessera.page/${p.rkey}`),
+		createdAt: at,
+		updatedAt: at
+	});
+}
+
+/** The frame (at any depth) whose document holds `selector`: tiles run three frames deep. */
+export async function tileFrame(page: Page, selector: string, timeout = 20_000): Promise<Frame> {
+	const deadline = Date.now() + timeout;
+	while (Date.now() < deadline) {
+		for (const frame of page.frames()) {
+			if (frame === page.mainFrame()) continue;
+			try {
+				if ((await frame.locator(selector).count()) > 0) return frame;
+			} catch {
+				// a frame navigating away; look again
+			}
+		}
+		await page.waitForTimeout(100);
+	}
+	throw new Error(`No tile frame with ${selector}`);
+}

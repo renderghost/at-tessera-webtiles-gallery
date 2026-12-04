@@ -17,3 +17,9 @@ export function pickPreview(
 	if (tile.iconUrl) return { kind: 'icon', url: tile.iconUrl };
 	return { kind: 'glyph' };
 }
+
+/** A tile's declared colour, if it is a plain hex or named colour; anything else could escape a style value. */
+export function safeColour(v: unknown): string | undefined {
+	if (typeof v !== 'string') return undefined;
+	return /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) || /^[a-z]{3,20}$/i.test(v) ? v : undefined;
+}

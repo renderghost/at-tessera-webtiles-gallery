@@ -92,6 +92,10 @@ export class FrameHost {
 		return this.#frames.has(key);
 	}
 
+	frameOf(key: string): HTMLIFrameElement | undefined {
+		return this.#frames.get(key)?.frame;
+	}
+
 	unmount(key: string): void {
 		const m = this.#frames.get(key);
 		if (!m) return;

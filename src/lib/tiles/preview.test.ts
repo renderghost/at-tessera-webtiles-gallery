@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickPreview } from './preview';
+import { pickPreview, safeColour } from './preview';
 
 describe('pickPreview', () => {
 	const shots = [
@@ -26,5 +26,24 @@ describe('pickPreview', () => {
 		expect(pickPreview({ screenshots: [], iconUrl: 'icon' }, 1)).toEqual({ kind: 'icon', url: 'icon' });
 		expect(pickPreview({ screenshots: [] }, 1)).toEqual({ kind: 'glyph' });
 		expect(pickPreview({ screenshots: shots }, NaN).kind).toBe('screenshot');
+	});
+});
+
+
+describe('safeColour', () => {
+	it('accepts hex and plain named colours', () => {
+		expect(safeColour('#fff')).toBe('#fff');
+		expect(safeColour('#1E3FCF')).toBe('#1E3FCF');
+		expect(safeColour('#11223344')).toBe('#11223344');
+		expect(safeColour('rebeccapurple')).toBe('rebeccapurple');
+	});
+
+	it('rejects anything that could escape a style value', () => {
+		expect(safeColour('red; background: url(https://evil)')).toBeUndefined();
+		expect(safeColour('url(x)')).toBeUndefined();
+		expect(safeColour('#12')).toBeUndefined();
+		expect(safeColour('expression(alert(1))')).toBeUndefined();
+		expect(safeColour(42)).toBeUndefined();
+		expect(safeColour(undefined)).toBeUndefined();
 	});
 });

@@ -1,8 +1,30 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { session } from '#lib/at/session.svelte.js';
+	import { GalleryStore } from '#lib/gallery/store.svelte.js';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import GalleryView from '#lib/ui/GalleryView.svelte';
 	import SignInForm from '#lib/ui/SignInForm.svelte';
 	import Wordmark from '#lib/ui/Wordmark.svelte';
+
+	let firstWrite = $state<ConfirmDialog>();
+	let store = $state<GalleryStore | null>(null);
+
+	$effect(() => {
+		const repo = session.status === 'signed-in' ? session.repo : undefined;
+		if (!repo) {
+			store = null;
+			return;
+		}
+		const next = new GalleryStore({
+			reader: repo,
+			writer: repo,
+			confirmFirstWrite: () => firstWrite?.open() ?? Promise.resolve(false),
+			onAuthExpired: () => session.markExpired()
+		});
+		store = next;
+		void next.load();
+	});
 
 	onMount(() => {
 		void session.init();
@@ -11,26 +33,42 @@
 
 <svelte:head><title>Tessera</title></svelte:head>
 
-<header>
-	<Wordmark size={26} />
-	<div class="account">
-		{#if session.status === 'signed-in'}
-			<span class="who" data-testid="account-handle">@{session.handle ?? session.did}</span>
-			<button type="button" onclick={() => session.signOut()}>Sign out</button>
-		{/if}
-	</div>
-</header>
+<div class="app">
+	<header>
+		<Wordmark size={26} />
+		<div class="account">
+			{#if session.status === 'signed-in'}
+				<span class="who" data-testid="account-handle">@{session.handle ?? session.did}</span>
+				<button type="button" onclick={() => session.signOut()}>Sign out</button>
+			{/if}
+		</div>
+	</header>
 
-<main>
-	{#if session.status === 'signed-out' || session.status === 'expired'}
-		<section class="welcome">
-			<h1>Your gallery of web tiles</h1>
-			<SignInForm />
-		</section>
-	{/if}
-</main>
+	<main>
+		{#if session.status === 'signed-out' || session.status === 'expired'}
+			<section class="welcome">
+				<h1>Your gallery of web tiles</h1>
+				<SignInForm />
+			</section>
+		{:else if store && !store.loading}
+			<GalleryView {store} editable={!store.readOnly} onOpenDirectory={() => {}} />
+		{/if}
+	</main>
+</div>
+
+<ConfirmDialog
+	bind:this={firstWrite}
+	title="Make your gallery public?"
+	body="Your gallery is public at tessera.renderg.host/@{session.handle ?? 'you'}. Anyone can see your pages."
+	confirmLabel="Continue"
+/>
 
 <style>
+	.app {
+		display: grid;
+		grid-template-rows: auto 1fr;
+		height: 100dvh;
+	}
 	header {
 		display: flex;
 		align-items: center;
@@ -47,15 +85,16 @@
 		font-size: 0.9rem;
 	}
 	main {
+		position: relative;
+		min-height: 0;
 		display: grid;
-		place-items: center;
-		min-height: 70dvh;
-		padding: var(--space-4);
 	}
 	.welcome {
+		place-self: center;
 		width: min(420px, 100%);
 		display: grid;
 		gap: var(--space-4);
+		padding: var(--space-4);
 	}
 	h1 {
 		margin: 0;

@@ -4,6 +4,7 @@
  * Any other https request is aborted so a test can never reach the real network.
  */
 import type { Page, Route } from '@playwright/test';
+import { CODEC_RAW, create, toString } from '@atcute/cid';
 
 export interface MockActor {
 	did: string;
@@ -61,6 +62,13 @@ export class MockAtNetwork {
 		const cid = this.nextCid();
 		this.collection(did, nsid).set(rkey, { cid, value });
 		return cid;
+	}
+
+	/** Stores blob bytes under their real raw CID (the tile loader checks it) and returns the blob ref. */
+	async seedBlob(bytes: Uint8Array, mimeType = 'application/octet-stream') {
+		const cid = toString(await create(CODEC_RAW, bytes));
+		this.blobs.set(cid, bytes);
+		return { $type: 'blob' as const, ref: { $link: cid }, mimeType, size: bytes.length };
 	}
 
 	record(did: string, nsid: string, rkey: string): Stored | undefined {
@@ -173,11 +181,8 @@ export class MockAtNetwork {
 			}
 			case 'com.atproto.repo.uploadBlob': {
 				const bytes = new Uint8Array(body as Buffer);
-				const cid = this.nextCid('bafkrei');
-				this.blobs.set(cid, bytes);
-				return json(route, {
-					blob: { $type: 'blob', ref: { $link: cid }, mimeType: 'application/octet-stream', size: bytes.length }
-				});
+				const mimeType = req.headers()['content-type'] ?? 'application/octet-stream';
+				return json(route, { blob: await this.seedBlob(bytes, mimeType) });
 			}
 			case 'com.atproto.sync.getBlob': {
 				const bytes = this.blobs.get(params.get('cid')!);
