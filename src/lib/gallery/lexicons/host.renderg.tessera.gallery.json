@@ -1,0 +1,25 @@
+{
+	"lexicon": 1,
+	"id": "host.renderg.tessera.gallery",
+	"description": "A Tessera gallery: the ordered list of a person's pages of web tiles.",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "literal:self",
+			"record": {
+				"type": "object",
+				"required": ["pages", "createdAt", "updatedAt"],
+				"properties": {
+					"pages": {
+						"type": "array",
+						"description": "Pages in display order: at:// URIs of host.renderg.tessera.page records in the same repository.",
+						"maxLength": 200,
+						"items": { "type": "string", "format": "at-uri" }
+					},
+					"createdAt": { "type": "string", "format": "datetime" },
+					"updatedAt": { "type": "string", "format": "datetime" }
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,39 @@
+{
+	"lexicon": 1,
+	"id": "host.renderg.tessera.page",
+	"description": "A page in a Tessera gallery: a named, ordered row of web tiles.",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"record": {
+				"type": "object",
+				"required": ["name", "tiles", "createdAt", "updatedAt"],
+				"properties": {
+					"name": { "type": "string", "maxGraphemes": 64, "maxLength": 640 },
+					"emoji": { "type": "string", "maxGraphemes": 1, "maxLength": 64 },
+					"tiles": {
+						"type": "array",
+						"description": "Tiles in display order.",
+						"maxLength": 500,
+						"items": { "type": "ref", "ref": "#tileRef" }
+					},
+					"createdAt": { "type": "string", "format": "datetime" },
+					"updatedAt": { "type": "string", "format": "datetime" }
+				}
+			}
+		},
+		"tileRef": {
+			"type": "object",
+			"description": "One tile on a page. The URI is the tile's ing.dasl.masl record, with a DID authority.",
+			"required": ["id", "uri", "addedAt"],
+			"properties": {
+				"id": { "type": "string", "description": "Stable per entry (a TID); used to reorder, rename and reapply on conflict.", "maxLength": 64 },
+				"uri": { "type": "string", "format": "at-uri" },
+				"label": { "type": "string", "description": "Rename override.", "maxGraphemes": 64, "maxLength": 640 },
+				"emoji": { "type": "string", "description": "Icon override.", "maxGraphemes": 1, "maxLength": 64 },
+				"addedAt": { "type": "string", "format": "datetime" }
+			}
+		}
+	}
+}
