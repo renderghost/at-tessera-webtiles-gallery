@@ -1,0 +1,143 @@
+/* Tessera design tokens. Light is "paper and ink"; dark is "screen". */
+:root {
+	--paper: #edebe6;
+	--ink: #121212;
+	--muted: #5c5a55;
+	--line: #cfcbc2; /* grout */
+	--surface: #f6f5f1;
+	--surface-raised: #ffffff;
+	--surface-sunken: #e2dfd8;
+	--accent: #1e3fcf; /* cobalt glaze: primary and focus */
+	--accent-ink: #ffffff;
+	--accent-soft: rgb(30 63 207 / 0.12);
+	--danger: #a8432b; /* terracotta, darkened for AA text on paper */
+	--danger-ink: #ffffff;
+	--danger-soft: rgb(196 85 58 / 0.14);
+	--glaze-green: #3e8e6e;
+	--ochre: #d9a441;
+	--terracotta: #c4553a;
+	--cobalt: #1e3fcf;
+	--scrim: rgb(18 18 18 / 0.42);
+	--shadow: 0 1px 2px rgb(18 18 18 / 0.06), 0 10px 28px rgb(18 18 18 / 0.1);
+	--shadow-lift: 0 2px 4px rgb(18 18 18 / 0.08), 0 22px 48px rgb(18 18 18 / 0.18);
+
+	--radius-card: 18px;
+	--radius-control: 12px;
+	--radius-pill: 999px;
+
+	--font-display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+	--font-body: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+	--ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+	--dur-settle: 350ms;
+	--dur-quick: 160ms;
+
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 24px;
+	--space-6: 32px;
+	--space-7: 48px;
+
+	--target: 44px;
+	--safe-top: env(safe-area-inset-top, 0px);
+	--safe-bottom: env(safe-area-inset-bottom, 0px);
+	--safe-left: env(safe-area-inset-left, 0px);
+	--safe-right: env(safe-area-inset-right, 0px);
+
+	color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+	--paper: #0e0e10;
+	--ink: #edebe6;
+	--muted: #8e8b85;
+	--line: #2e2e33;
+	--surface: #18181b;
+	--surface-raised: #222226;
+	--surface-sunken: #08080a;
+	--accent: #7d93ff;
+	--accent-ink: #0e0e10;
+	--accent-soft: rgb(125 147 255 / 0.16);
+	--danger: #e5775c;
+	--danger-ink: #0e0e10;
+	--danger-soft: rgb(229 119 92 / 0.16);
+	--scrim: rgb(0 0 0 / 0.6);
+	--shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 32px rgb(0 0 0 / 0.45);
+	--shadow-lift: 0 2px 6px rgb(0 0 0 / 0.6), 0 24px 56px rgb(0 0 0 / 0.6);
+	color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--dur-settle: 150ms;
+		--dur-quick: 80ms;
+	}
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	height: 100%;
+	background: var(--paper);
+	color: var(--ink);
+	font-family: var(--font-body);
+	font-size: 16px;
+	line-height: 1.45;
+	-webkit-font-smoothing: antialiased;
+	-webkit-text-size-adjust: 100%;
+	text-rendering: optimizeLegibility;
+}
+
+body {
+	overscroll-behavior: none;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+button {
+	cursor: pointer;
+}
+
+:focus-visible {
+	outline: 3px solid var(--accent);
+	outline-offset: 2px;
+}
+
+::selection {
+	background: var(--accent-soft);
+}
+
+.visually-hidden {
+	position: absolute !important;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+dialog {
+	color: var(--ink);
+}
+
+dialog::backdrop {
+	background: var(--scrim);
+}
