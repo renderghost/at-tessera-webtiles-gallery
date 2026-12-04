@@ -2,12 +2,15 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { completeSignIn } from '#lib/at/oauth.js';
+	import { takeReturn } from '#lib/at/return-to.js';
 	import { session } from '#lib/at/session.svelte.js';
 	import Wordmark from '#lib/ui/Wordmark.svelte';
 
 	let failure = $state('');
+	let back = $state('/');
 
 	onMount(async () => {
+		back = takeReturn();
 		const params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
 		// Scrub the code from the address bar so it can't be replayed or bookmarked.
 		history.replaceState(null, '', location.pathname);
@@ -19,7 +22,7 @@
 			const { did } = await completeSignIn(params);
 			session.remember(did);
 			await session.reload();
-			await goto('/', { replaceState: true });
+			await goto(back, { replaceState: true });
 		} catch {
 			failure = 'Sign-in failed. Try again.';
 		}
@@ -32,7 +35,7 @@
 	<Wordmark size={32} />
 	{#if failure}
 		<p role="alert">{failure}</p>
-		<a href="/">Back to Tessera</a>
+		<a href={back}>Back to Tessera</a>
 	{:else}
 		<p aria-live="polite">Signing you in…</p>
 	{/if}

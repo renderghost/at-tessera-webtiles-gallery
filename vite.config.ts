@@ -54,6 +54,8 @@ export default defineConfig(({ mode }) => {
 
 	return {
 		envPrefix: ['VITE_', 'PUBLIC_'],
+		// Fonts stay files: the CSP allows fonts from 'self' only, and inlined data: fonts would be blocked.
+		build: { assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined) },
 		plugins: [
 			oauthClient(siteUrl),
 			sveltekit({
