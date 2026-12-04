@@ -111,6 +111,18 @@
 		return true;
 	}
 
+	// An upload was published (§5.5): show it where it already is, or add it to this page.
+	function publishedTile(tile: DirectoryTile): Promise<boolean> | boolean {
+		for (const p of pages) {
+			const entry = p.tiles.find((t) => t.uri === tile.uri);
+			if (!entry) continue;
+			reveal = { page: p.rkey, key: entry.id };
+			closeDirectory();
+			return true;
+		}
+		return addFromDirectory(tile, true);
+	}
+
 	function goToTile(tile: DirectoryTile) {
 		const entry = currentPage?.tiles.find((t) => t.uri === tile.uri);
 		if (!currentPage || !entry) return;
@@ -164,6 +176,8 @@
 		canAdd={signedIn && ready && !!store && !store.readOnly}
 		onAdd={addFromDirectory}
 		onGoTo={goToTile}
+		publisher={signedIn && session.repo && canEdit ? { repo: session.repo, handle: session.handle ?? session.did ?? '' } : undefined}
+		onPublished={publishedTile}
 		onClose={closeDirectory}
 	/>
 {/if}

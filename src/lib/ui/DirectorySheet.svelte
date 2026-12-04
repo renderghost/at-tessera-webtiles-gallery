@@ -10,9 +10,11 @@
 	import type { DirectoryTile, SortKey } from '#lib/directory/types.js';
 	import type { Page } from '#lib/gallery/model.js';
 	import { MAX_TILES } from '#lib/gallery/schema.js';
+	import type { RepoWriter } from '#lib/at/repo.js';
 	import AddFromLinkForm from './AddFromLinkForm.svelte';
 	import DirectoryCard from './DirectoryCard.svelte';
 	import TilePreviewPane from './TilePreviewPane.svelte';
+	import UploadTileForm from './UploadTileForm.svelte';
 
 	interface Props {
 		catalogue: Catalogue;
@@ -25,9 +27,13 @@
 		/** Adds the tile to the current page; resolves false if it was refused or didn't save. */
 		onAdd: (tile: DirectoryTile, open: boolean) => Promise<boolean>;
 		onGoTo: (tile: DirectoryTile) => void;
+		/** Where uploaded tiles are published, when signed in with a session that can write. */
+		publisher?: { repo: RepoWriter; handle: string };
+		/** An upload was published: add it to the gallery, or go to it if it's there already. */
+		onPublished?: (tile: DirectoryTile) => Promise<boolean> | boolean;
 		onClose: () => void;
 	}
-	let { catalogue, signedIn, pages, currentPage, canAdd, onAdd, onGoTo, onClose }: Props = $props();
+	let { catalogue, signedIn, pages, currentPage, canAdd, onAdd, onGoTo, publisher, onPublished, onClose }: Props = $props();
 
 	const CHIP_COUNT = 12;
 	const id = $props.id();
@@ -41,6 +47,8 @@
 	let previewing = $state<DirectoryTile | null>(null);
 	let linking = $state(false);
 	let linkButton = $state<HTMLButtonElement>();
+	let uploading = $state(false);
+	let uploadButton = $state<HTMLButtonElement>();
 	const adding = new SvelteSet<string>();
 	const justAdded = new SvelteSet<string>();
 
@@ -62,6 +70,7 @@
 	const full = $derived(!!currentPage && currentPage.tiles.length >= MAX_TILES);
 	const canAddHere = $derived(canAdd && !full);
 	const onCurrentPage = (uri: string) => currentPage?.tiles.some((t) => t.uri === uri) ?? false;
+	const canUpload = $derived(!!publisher && canAddHere);
 
 	onMount(() => {
 		dialog.showModal();
@@ -97,8 +106,8 @@
 	<header class="top">
 		<h2 id="{id}-title">{signedIn ? 'Add tiles' : 'Browse tiles'}</h2>
 		<div class="more">
-			<button type="button" class="btn secondary small" disabled aria-describedby="{id}-soon"><UploadSimple size={18} aria-hidden="true" /> Upload .tile</button>
-			<span id="{id}-soon" class="soon">Coming soon</span>
+			<button type="button" class="btn secondary small" bind:this={uploadButton} disabled={!canUpload} aria-describedby={canUpload ? undefined : `${id}-upload-why`} onclick={() => (uploading = true)}><UploadSimple size={18} aria-hidden="true" /> Upload .tile</button>
+			{#if !canUpload}<span id="{id}-upload-why" class="why">{!publisher ? 'Sign in to upload' : full ? 'This page is full' : 'Can’t add tiles right now'}</span>{/if}
 			<button type="button" class="btn secondary small" bind:this={linkButton} onclick={() => (linking = true)}><LinkSimple size={18} aria-hidden="true" /> Add from link</button>
 		</div>
 		<button type="button" class="btn quiet close" aria-label="Close" onclick={() => dialog.close()}><X size={22} aria-hidden="true" /></button>
@@ -172,6 +181,21 @@
 		{/if}
 		{#if sourceNote}<p class="source">{sourceNote}</p>{/if}
 	</div>
+
+	{#if uploading && publisher}
+		<UploadTileForm
+			repo={publisher.repo}
+			handle={publisher.handle}
+			onPublished={(tile) => {
+				catalogue.know(tile);
+				return onPublished?.(tile) ?? false;
+			}}
+			onClose={() => {
+				uploading = false;
+				uploadButton?.focus();
+			}}
+		/>
+	{/if}
 
 	{#if linking}
 		<AddFromLinkForm
@@ -260,7 +284,7 @@
 		align-items: center;
 		gap: var(--space-2);
 	}
-	.soon {
+	.why {
 		font-size: 0.8125rem;
 		color: var(--muted);
 	}
