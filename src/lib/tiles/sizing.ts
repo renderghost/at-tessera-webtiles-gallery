@@ -53,8 +53,13 @@ export function frameRequest(box: Size, sizing?: MaslSizing): { limits: SizeLimi
 
 /** A stage this tall shows tiles at the size their authors designed them for (§6.1). */
 export const REFERENCE_HEIGHT = 800;
-/** Taller stages zoom every tile up together, to at most this. */
-export const MAX_ZOOM = 1.5;
+/**
+ * Taller stages would zoom every tile up together, to at most this. Held at 1 for now: the tile loader
+ * measures a frame as drawn (zoom included), so above 1 it takes every settle for a resize, guards the
+ * tile against clicks and tells it its size on screen. Raise it (the design's 1.5) once the loader
+ * measures the frame's own size.
+ */
+export const MAX_ZOOM = 1;
 const MIN_SCALE = 0.05;
 
 /** The one zoom every tile on this stage is drawn at: H ÷ 800, between 1 and 1.5. */
@@ -80,18 +85,30 @@ export interface TileFit {
 	scrolls: boolean;
 }
 
-/** Draws a frame at the zoom, or smaller only when it is wider than the zone (§6.1, §6.3). */
-export function fitTile(frame: Size, zone: Size, zoom: number): TileFit {
+/**
+ * Draws a frame at the zoom, or smaller only when it is wider than the zone (§6.1, §6.3). A frame that
+ * scrolls has its window widened by `gutter`, the browser's scroll bar, so the bar sits beside the tile.
+ */
+export function fitTile(frame: Size, zone: Size, zoom: number, gutter = 0): TileFit {
 	if (!(positive(frame.width) && positive(frame.height))) {
 		return { box: { ...zone }, scale: 1, view: { ...zone }, frame: { ...zone }, scrolls: false };
 	}
-	const scale = Math.max(MIN_SCALE, Math.min(zoom, zone.width / frame.width));
-	const view = { width: frame.width, height: zone.height / scale };
+	const scaleFor = (width: number) => Math.max(MIN_SCALE, Math.min(zoom, zone.width / width));
+	const scrollsAt = (scale: number) => frame.height > zone.height / scale + 0.5;
+	let width = frame.width;
+	let scale = scaleFor(width);
+	let scrolls = scrollsAt(scale);
+	if (scrolls && gutter > 0) {
+		scale = scaleFor(frame.width + gutter);
+		// Drawn that much smaller, it may fit after all: then it needs no bar.
+		scrolls = scrollsAt(scale);
+		if (scrolls) width = frame.width + gutter;
+	}
 	return {
-		box: { width: frame.width * scale, height: zone.height },
+		box: { width: width * scale, height: zone.height },
 		scale,
-		view,
+		view: { width, height: zone.height / scale },
 		frame: { width: frame.width, height: frame.height },
-		scrolls: frame.height > view.height + 0.5
+		scrolls
 	};
 }

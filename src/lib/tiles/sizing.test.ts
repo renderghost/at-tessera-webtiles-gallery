@@ -54,11 +54,13 @@ describe('frameRequest', () => {
 });
 
 describe('stageZoom', () => {
-	it('is 1 up to an 800 px stage, follows its height, and stops at 1.5', () => {
+	// The tile loader measures a frame as drawn, zoom included, so above 1 it mistakes every settle for a
+	// resize, guards the tile against clicks and tells it its size on screen. Until it measures the frame's
+	// own size, every stage draws at 1.
+	it('stays at 1 on every stage while the tile loader measures frames as drawn', () => {
 		expect(stageZoom({ width: 1000, height: 600 })).toBe(1);
-		expect(stageZoom({ width: 1000, height: 800 })).toBe(1);
-		expect(stageZoom({ width: 1600, height: 920 })).toBeCloseTo(1.15, 5);
-		expect(stageZoom({ width: 2400, height: 1400 })).toBe(1.5);
+		expect(stageZoom({ width: 1600, height: 920 })).toBe(1);
+		expect(stageZoom({ width: 2400, height: 1400 })).toBe(1);
 		expect(stageZoom({ width: 100, height: NaN })).toBe(1);
 	});
 });
@@ -113,6 +115,22 @@ describe('fitTile', () => {
 		expect(wide.box.height).toBe(920);
 		expect(wide.scrolls).toBe(false);
 		expect(fitTile({ width: 560, height: 400 }, { width: 350, height: 600 }, 1).scale).toBeCloseTo(0.625, 5);
+	});
+
+	it('widens a scrolling tile’s window by the scroll bar, so the bar sits beside the tile', () => {
+		const fit = fitTile({ width: 400, height: 1336 }, { width: 1600, height: 920 }, 1.15, 15);
+		expect(fit.scrolls).toBe(true);
+		expect(fit.view.width).toBe(415);
+		expect(fit.frame.width).toBe(400);
+		expect(fit.box.width).toBeCloseTo(415 * 1.15);
+		// No scroll, no bar.
+		expect(fitTile({ width: 560, height: 400 }, { width: 1600, height: 920 }, 1.15, 15).view.width).toBe(560);
+	});
+
+	it('fits a scrolling tile and its scroll bar to a narrow stage', () => {
+		const fit = fitTile({ width: 400, height: 1336 }, { width: 350, height: 600 }, 1, 15);
+		expect(fit.box.width).toBeCloseTo(350);
+		expect(fit.scale).toBeCloseTo(350 / 415);
 	});
 
 	it('falls back to the zone for a frame that makes no sense', () => {

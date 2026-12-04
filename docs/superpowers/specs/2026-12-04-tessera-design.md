@@ -217,7 +217,7 @@ Barry's words: "Neighbours are drawn at 90% of the current tile's height, keepin
 
 What remains is the safe zone, **W** wide and **H** tall.
 
-**Stage zoom.** Every tile on a screen is drawn at one zoom, **z = H ÷ 800**, kept between 1 and 1.5. On a stage about 800 px tall, tiles show at the size their authors designed them for; taller stages zoom every tile up together. Text and controls are then the same size from tile to tile. **(Barry's call, 4 Dec: consistency between tiles. Replaces per-tile scaling, which drew a small fixed tile at 2.3× and a tall one at 0.6×.)**
+**Stage zoom.** Every tile on a screen is drawn at one zoom, **z = H ÷ 800**, kept between 1 and 1.5. On a stage about 800 px tall, tiles show at the size their authors designed them for; taller stages zoom every tile up together. Text and controls are then the same size from tile to tile. **(Barry's call, 4 Dec: consistency between tiles. Replaces per-tile scaling, which drew a small fixed tile at 2.3× and a tall one at 0.6×.)** **Held at 1 for now:** the tile loader measures a frame as drawn, zoom included, so above 1 it takes every settle for a resize, guards the tile against clicks and tells it its size on screen (found in review, 4 Dec). The cap goes back to 1.5 once the loader measures the frame's own size.
 
 **Box rule.** Every tile's box is **H** tall, whatever its shape: only widths differ. The width is the tile's own width at the zoom (§6.3), at most **W**. A tile is drawn below the zoom only when it is wider than W at the zoom; it is then scaled to fit W.
 

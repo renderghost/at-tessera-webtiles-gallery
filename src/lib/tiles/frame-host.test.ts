@@ -141,6 +141,35 @@ describe('FrameHost', () => {
 		expect(frame.style.marginTop).toBe('100px');
 	});
 
+	it('paints the band colour only where there are bands, so it never rims a frame that fills its window', () => {
+		const { host } = setup();
+		const frame = document.createElement('iframe');
+		host.mount('a', frame, 'Tall');
+		const wrap = wrapOf(frame);
+		host.place('a', place({ frameWidth: 400, frameHeight: 1336, viewWidth: 400, viewHeight: 800, scrolls: true, background: '#20183a' }));
+		expect(wrap.style.background).toBe('');
+		host.place('a', place({ frameWidth: 600, frameHeight: 800, viewWidth: 600, viewHeight: 800, background: '#20183a' }));
+		expect(wrap.style.background).toBe('');
+		host.place('a', place({ frameWidth: 600, frameHeight: 400, viewWidth: 600, viewHeight: 800, background: '#20183a' }));
+		expect(wrap.style.background).not.toBe('');
+	});
+
+	it('hides a frame without resizing it, so a tile off the page keeps its size and scroll', () => {
+		const { host } = setup();
+		const frame = document.createElement('iframe');
+		host.mount('a', frame, 'Tall');
+		host.place('a', place({ frameWidth: 400, frameHeight: 1336, viewWidth: 400, viewHeight: 800, scrolls: true }));
+		const wrap = wrapOf(frame);
+		const before = { w: wrap.style.width, h: wrap.style.height, fw: frame.style.width, fh: frame.style.height, o: viewOf(frame).style.overflowY };
+		host.hide('a');
+		expect({ w: wrap.style.width, h: wrap.style.height, fw: frame.style.width, fh: frame.style.height, o: viewOf(frame).style.overflowY }).toEqual(before);
+		expect(wrap.style.visibility).toBe('hidden');
+		expect(wrap.getAttribute('aria-hidden')).toBe('true');
+		expect(wrap.hasAttribute('inert')).toBe(true);
+		expect((wrap.querySelector('.frame-shield') as HTMLElement).style.pointerEvents).toBe('auto');
+		host.hide('b'); // a no-op, not a throw
+	});
+
 	it('shields the whole window, not the content scrolled inside it', () => {
 		const { host } = setup();
 		const frame = document.createElement('iframe');

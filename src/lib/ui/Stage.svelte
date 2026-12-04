@@ -9,6 +9,7 @@
 	import { browserSupported, type SlotAction, type SlotState } from '#lib/tiles/runtime.js';
 	import { aspectOf, fitTile, frameRequest, roomFor, stageZoom } from '#lib/tiles/sizing.js';
 	import { safeColour } from '#lib/tiles/preview.js';
+	import { scrollbarWidth } from '#lib/util/scrollbar.js';
 	import { SeenStore } from '#lib/tiles/seen.js';
 	import { connection } from '#lib/util/connection.svelte.js';
 	import { StageController, type StageItem, type StageTile } from '#lib/tiles/stage-controller.svelte.js';
@@ -102,7 +103,9 @@
 		'var(--surface-raised)';
 
 	// Each tile's frame (as settled, else as offered) drawn at the zoom, in a full-height box.
-	const fits = $derived(stage.items.map((it) => fitTile(stage.frameSizes[it.key] ?? offer(it).want, zone, zoom)));
+	const fits = $derived(
+		stage.items.map((it) => fitTile(stage.frameSizes[it.key] ?? offer(it).want, zone, zoom, scrollbarWidth()))
+	);
 	const boxes = $derived([...fits.map((f) => f.box), ...(stage.trailing ? [boxFor(PLUS_ASPECT, zone)] : [])]);
 	const layout = $derived(layoutStrip(boxes, stage.position, zone));
 	const count = $derived(stage.count);
@@ -186,21 +189,8 @@
 			const item = slot ? stage.items[slot.index] : undefined;
 			const fit = slot ? fits[slot.index] : undefined;
 			if (!slot || !item || !fit) {
-				host.place(key, {
-					x: -10000,
-					y: -10000,
-					width: 1,
-					height: 1,
-					scale: 1,
-					frameWidth: 1,
-					frameHeight: 1,
-					viewWidth: 1,
-					viewHeight: 1,
-					scrolls: false,
-					visible: false,
-					interactive: false,
-					dim: true
-				});
+				// On another page: out of sight, at the size it had, so it keeps its layout and scroll.
+				host.hide(key);
 				continue;
 			}
 			const state = stage.stateOf(key);

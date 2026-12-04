@@ -87,22 +87,35 @@ export class FrameHost {
 	place(key: string, p: Placement): void {
 		const m = this.#frames.get(key);
 		if (!m) return;
-		const { wrap, view, frame, shield } = m;
+		const { wrap, view, frame } = m;
 		const s = wrap.style;
 		s.width = px(p.viewWidth);
 		s.height = px(p.viewHeight);
-		if (p.background) s.background = p.background;
+		// Only where there are bands: under a frame that fills its window it would rim the rounded corners.
+		const bands = !p.scrolls && p.frameHeight < p.viewHeight - 0.5;
+		if (p.background && bands) s.background = p.background;
 		else s.removeProperty('background');
 		frame.style.width = px(p.frameWidth);
 		frame.style.height = px(p.frameHeight);
 		frame.style.marginTop = px(p.scrolls ? 0 : Math.max(0, (p.viewHeight - p.frameHeight) / 2));
 		view.style.overflowY = p.scrolls ? 'auto' : 'hidden';
 		s.transform = `translate(${px(p.x - p.viewWidth / 2)}, ${px(p.y - p.viewHeight / 2)}) scale(${p.scale})`;
-		s.visibility = p.visible ? 'visible' : 'hidden';
-		s.opacity = p.visible ? String(p.dim ? DIM_OPACITY : 1) : '0';
-		if (p.visible) wrap.removeAttribute('aria-hidden');
+		this.#show(m, p.visible, p.interactive, p.dim);
+	}
+
+	/** Takes a frame out of sight without resizing it: a tile off this page keeps its size and its scroll. */
+	hide(key: string): void {
+		const m = this.#frames.get(key);
+		if (m) this.#show(m, false, false, true);
+	}
+
+	#show({ wrap, shield }: Mounted, visible: boolean, interactive: boolean, dim: boolean): void {
+		const s = wrap.style;
+		s.visibility = visible ? 'visible' : 'hidden';
+		s.opacity = visible ? String(dim ? DIM_OPACITY : 1) : '0';
+		if (visible) wrap.removeAttribute('aria-hidden');
 		else wrap.setAttribute('aria-hidden', 'true');
-		const live = p.visible && p.interactive;
+		const live = visible && interactive;
 		shield.style.pointerEvents = live ? 'none' : 'auto';
 		if (live) wrap.removeAttribute('inert');
 		else wrap.setAttribute('inert', '');

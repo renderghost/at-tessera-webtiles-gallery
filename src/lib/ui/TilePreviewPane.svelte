@@ -19,6 +19,7 @@
 	} from '#lib/tiles/runtime.js';
 	import { aspectOf, fitTile, frameRequest, roomFor, stageZoom } from '#lib/tiles/sizing.js';
 	import { safeColour } from '#lib/tiles/preview.js';
+	import { scrollbarWidth } from '#lib/util/scrollbar.js';
 
 	interface Props {
 		tile: DirectoryTile;
@@ -54,7 +55,7 @@
 	const request = $derived(
 		frameRequest(roomFor(aspectOf({ sizing: tile.sizing, screenshots: tile.screenshots }, zone.width / zone.height), zone, zoom), tile.sizing)
 	);
-	const fit = $derived(fitTile(frameSize ?? request.want, zone, zoom));
+	const fit = $derived(fitTile(frameSize ?? request.want, zone, zoom, scrollbarWidth()));
 	const background = $derived(safeColour(tile.backgroundColor) ?? 'var(--surface-raised)');
 
 	let control: ReturnType<typeof tileSize> | null = null;

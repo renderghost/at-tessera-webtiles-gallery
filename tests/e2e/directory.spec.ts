@@ -187,7 +187,8 @@ test('a preview draws a tall tile at the stage’s zoom, scrolling inside a full
 	expect(space.height).toBeGreaterThan(viewport.height - 40);
 	const window = preview.locator('.window');
 	expect(await window.evaluate((w) => w.scrollHeight > w.clientHeight + 1)).toBe(true);
-	// The loader guards a frame that has just changed size (up to 4 s on a touch screen); it takes no scroll.
+	// A tile drawn smaller than its own size (wider than a phone) is measured by the loader as drawn, so it is
+	// guarded for a moment after it settles (up to 4 s on a touch screen), and the guard takes no scroll.
 	await expect(page.locator('.tile-shield')).toHaveCount(0, { timeout: 6_000 });
 	await page.mouse.move(space.x + space.width / 2, space.y + space.height / 2);
 	await page.mouse.wheel(0, 400);

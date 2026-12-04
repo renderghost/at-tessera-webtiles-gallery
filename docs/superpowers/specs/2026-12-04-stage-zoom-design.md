@@ -24,14 +24,14 @@ On the live site, tiles that declare a fixed size were scaled one by one to the 
 
 ## Design
 
-- **Zoom:** z = clamp(H ÷ 800, 1, 1.5).
+- **Zoom:** z = clamp(H ÷ 800, 1, 1.5). **Held at 1 for now:** the tile loader measures a frame as drawn, zoom included, so above 1 it takes every settle for a resize, guards the tile against clicks and tells it its size on screen (found in review, 4 Dec). The cap goes back to 1.5 once the loader measures the frame's own size.
 - **Offer** (tiles that can resize): `(min(H·a, W) ÷ z, H ÷ z)` in tile pixels, through the existing `frameRequest` clamping. Fixed dimensions stay as declared.
 - **Frame:** the settled size once the tile runs, else what was offered.
 - **Scale:** `s = min(z, W ÷ frame width)`.
 - **Box:** `(frame width × s, H)`.
 - **Window**, in tile pixels: `(frame width, H ÷ s)`.
   - A shorter frame sits centred in it, between bands of the tile's background colour: the directory's `backgroundColor`, else the manifest's `background_color`, else the theme colour, else the card surface.
-  - A taller frame scrolls vertically, in Tessera's own scroller, with `overscroll-behavior: contain`.
+  - A taller frame scrolls vertically, in Tessera's own scroller, with `overscroll-behavior: contain`. Where the browser's scroll bar takes room, the window is widened by it, so the bar sits beside the tile.
 - **Gestures:**
   - A press inside the live tile's window (bands, scroll bar) belongs to the tile and starts no carousel drag.
   - A horizontal wheel still moves the carousel.

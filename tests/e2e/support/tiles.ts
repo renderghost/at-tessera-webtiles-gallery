@@ -55,6 +55,17 @@ export const TALL: FixtureTile = {
 	backgroundColor: '#20183a'
 };
 
+/** A tile that can resize and shows the size it was last granted, for checking what the stage tells it. */
+export const GRANTED: FixtureTile = {
+	rkey: '3granted00001',
+	name: 'Granted',
+	html: doc(
+		'Granted',
+		'<output id="granted">none</output>',
+		"import('/.well-known/web-tiles/size.js').then((s)=>{const g=document.getElementById('granted');s.addSizeHandler(({width,height})=>{g.textContent=width+'x'+height});s.listen();});"
+	)
+};
+
 export const LINKER: FixtureTile = {
 	rkey: '3linker000001',
 	name: 'Linker',
