@@ -1,7 +1,7 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
-import { clientMetadata, loopbackClient, METADATA_PATH } from './src/lib/at/oauth-metadata';
+import { clientMetadata, loopbackClient, METADATA_PATH } from './src/lib/at/oauth-metadata.ts';
 
 const OAUTH_SCOPE =
 	'atproto repo:host.renderg.tessera.gallery repo:host.renderg.tessera.page repo:ing.dasl.masl blob:*/*';
