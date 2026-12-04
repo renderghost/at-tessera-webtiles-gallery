@@ -10,6 +10,7 @@
 	import type { DirectoryTile, SortKey } from '#lib/directory/types.js';
 	import type { Page } from '#lib/gallery/model.js';
 	import { MAX_TILES } from '#lib/gallery/schema.js';
+	import AddFromLinkForm from './AddFromLinkForm.svelte';
 	import DirectoryCard from './DirectoryCard.svelte';
 	import TilePreviewPane from './TilePreviewPane.svelte';
 
@@ -38,6 +39,8 @@
 	let author = $state<{ did: string; label: string } | undefined>(undefined);
 	let sort = $state<SortKey>('newest');
 	let previewing = $state<DirectoryTile | null>(null);
+	let linking = $state(false);
+	let linkButton = $state<HTMLButtonElement>();
 	const adding = new SvelteSet<string>();
 	const justAdded = new SvelteSet<string>();
 
@@ -95,8 +98,8 @@
 		<h2 id="{id}-title">{signedIn ? 'Add tiles' : 'Browse tiles'}</h2>
 		<div class="more">
 			<button type="button" class="btn secondary small" disabled aria-describedby="{id}-soon"><UploadSimple size={18} aria-hidden="true" /> Upload .tile</button>
-			<button type="button" class="btn secondary small" disabled aria-describedby="{id}-soon"><LinkSimple size={18} aria-hidden="true" /> Add from link</button>
 			<span id="{id}-soon" class="soon">Coming soon</span>
+			<button type="button" class="btn secondary small" bind:this={linkButton} onclick={() => (linking = true)}><LinkSimple size={18} aria-hidden="true" /> Add from link</button>
 		</div>
 		<button type="button" class="btn quiet close" aria-label="Close" onclick={() => dialog.close()}><X size={22} aria-hidden="true" /></button>
 	</header>
@@ -169,6 +172,28 @@
 		{/if}
 		{#if sourceNote}<p class="source">{sourceNote}</p>{/if}
 	</div>
+
+	{#if linking}
+		<AddFromLinkForm
+			{catalogue}
+			canAdd={canAddHere}
+			{pagesOn}
+			{onCurrentPage}
+			adding={(uri) => adding.has(uri)}
+			justAdded={(uri) => justAdded.has(uri)}
+			onAdd={(tile, open) => add(tile, open)}
+			onGoTo={goTo}
+			onPreview={(tile) => (previewing = tile)}
+			onAuthor={(did, handle) => {
+				linking = false;
+				filterAuthor(did, handle);
+			}}
+			onClose={() => {
+				linking = false;
+				linkButton?.focus();
+			}}
+		/>
+	{/if}
 
 	{#if previewing}
 		{@const tile = previewing}

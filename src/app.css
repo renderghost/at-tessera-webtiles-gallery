@@ -144,6 +144,83 @@ dialog::backdrop {
 	background: var(--scrim);
 }
 
+/* A form raised over a sheet (Add from link, Upload .tile): a card on wide screens, a bottom sheet on phones. */
+.form-sheet {
+	width: min(560px, calc(100vw - 2 * var(--space-4)));
+	max-width: none;
+	max-height: calc(100dvh - 2 * var(--space-4));
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-card);
+	background: var(--surface);
+	box-shadow: var(--shadow-lift);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.form-sheet > header {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+	border-bottom: 1px solid var(--line);
+	background: var(--surface);
+}
+.form-sheet > header h2 {
+	flex: 1;
+	margin: 0;
+	font-family: var(--font-display);
+	font-size: 1.2rem;
+	font-weight: 700;
+}
+.form-sheet > header .close {
+	width: var(--target);
+	padding: 0;
+}
+.form-sheet .hint {
+	margin: 0;
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+.form-sheet .error {
+	margin: 0;
+	color: var(--danger);
+}
+.form-sheet .error:empty {
+	display: none;
+}
+.form-sheet .spinner {
+	display: inline-block;
+	width: 14px;
+	height: 14px;
+	border: 2px solid color-mix(in srgb, var(--ink) 15%, transparent);
+	border-top-color: var(--accent);
+	border-radius: 50%;
+	vertical-align: -2px;
+	animation: tessera-spin 0.9s linear infinite;
+}
+@keyframes tessera-spin {
+	to {
+		transform: rotate(1turn);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.form-sheet .spinner {
+		animation-duration: 2.5s;
+	}
+}
+@media (max-width: 640px) {
+	.form-sheet {
+		width: 100vw;
+		max-height: calc(100dvh - var(--safe-top) - var(--space-5));
+		margin: auto 0 0;
+		padding-bottom: var(--safe-bottom);
+		border-radius: var(--radius-card) var(--radius-card) 0 0;
+	}
+}
+
 /* Shared buttons: .btn with .primary, .secondary or .quiet; .small for compact rows. */
 .btn {
 	display: inline-flex;

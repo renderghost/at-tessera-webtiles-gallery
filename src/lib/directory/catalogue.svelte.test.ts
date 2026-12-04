@@ -190,3 +190,19 @@ describe('Catalogue.ensure', () => {
 		expect(cat.byUri(uri)).toBeUndefined();
 	});
 });
+
+describe('Catalogue.know', () => {
+	it('remembers a tile found another way, without overriding the feed’s', async () => {
+		const cat = new Catalogue(source('appmosphere', async () => TILES), source('relay', async () => []), memoryCache());
+		await cat.refresh();
+		const found = tile({ name: 'Linked', did: 'did:plc:other', uri: 'at://did:plc:other/ing.dasl.masl/linked' });
+		cat.know(found);
+		expect(cat.byUri(found.uri)).toEqual(found);
+		// Learnt again: the newer copy stands.
+		cat.know({ ...found, name: 'Linked again' });
+		expect(cat.byUri(found.uri)?.name).toBe('Linked again');
+		// The feed lists Dice already: what it says stays.
+		cat.know({ ...TILES[0], name: 'Not Dice' });
+		expect(cat.byUri(TILES[0].uri)?.name).toBe('Dice');
+	});
+});

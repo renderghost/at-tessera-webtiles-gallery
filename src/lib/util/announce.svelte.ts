@@ -1,8 +1,11 @@
 /** One polite live region for the whole app: navigation, reorders, adds and removals (spec §12). */
 class Announcer {
 	message = $state('');
-	/** Live regions inside open modal sheets. While any is mounted, the page's own (inert behind the sheet) steps aside. */
-	scoped = $state(0);
+	/**
+	 * Live regions inside open modal dialogs, oldest first. Only the newest speaks (the rest are
+	 * inert behind it), and while any is open the page's own steps aside.
+	 */
+	scopes = $state.raw<symbol[]>([]);
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
 	say(message: string): void {

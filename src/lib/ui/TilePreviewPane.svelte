@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import X from 'phosphor-svelte/lib/X';
+	import Announcer from './Announcer.svelte';
 	import type { Tile } from '@dasl/tile-loader';
 	import { tileLinks } from '@dasl/tile-loader/link';
 	import { askBeforeOpening } from '#lib/tiles/link-prompt.js';
@@ -148,6 +149,7 @@
 		</div>
 	</div>
 	<p class="note">A preview runs on its own: what you do here isn’t kept.</p>
+	<Announcer scoped />
 </dialog>
 
 <style>

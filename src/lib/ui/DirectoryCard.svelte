@@ -61,7 +61,7 @@
 		{/if}
 		{#if pagesOn.length > 0}
 			<p class="on">
-				{#if justAdded}<Check size={14} weight="bold" aria-hidden="true" /> Added · {/if}On {pagesOn.join(', ')}
+				{#if justAdded}<Check size={14} weight="bold" aria-hidden="true" /> Added ·{' '}{/if}On {pagesOn.join(', ')}
 			</p>
 		{/if}
 	</div>

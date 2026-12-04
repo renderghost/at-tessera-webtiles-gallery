@@ -123,6 +123,12 @@ export class Catalogue {
 		}
 	}
 
+	/** A tile found another way (a pasted link, an upload): known from now on, unless the feed lists it already. */
+	know(tile: DirectoryTile): void {
+		if (!this.#extra.has(tile.uri) && this.byUri(tile.uri)) return;
+		this.#extra.set(tile.uri, tile);
+	}
+
 	/** Makes sure a tile the feed doesn't list is known, if its record can be read; asks once per session. */
 	ensure(uri: string): Promise<void> {
 		if (this.byUri(uri)) return Promise.resolve();
