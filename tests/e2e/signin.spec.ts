@@ -62,3 +62,61 @@ test('a session that ended while away shows the gallery read-only', async ({ pag
 	await expect(page.getByTestId('plus-slot')).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Your gallery of web tiles' })).toHaveCount(0);
 });
+
+test.describe('account suggestions', () => {
+	test('typing part of a handle suggests accounts, and one chosen by keyboard is filled in', async ({ page, net }) => {
+		void net;
+		await page.goto('/');
+		const field = page.getByRole('combobox', { name: 'Your handle' });
+		await field.pressSequentially('ali');
+		const list = page.getByRole('listbox', { name: 'Accounts' });
+		const alice = list.getByRole('option', { name: 'Alice @alice.test' });
+		await expect(alice).toBeVisible();
+		await expect(field).toHaveAttribute('aria-expanded', 'true');
+		await expect(list.getByRole('option')).toHaveCount(1);
+
+		await field.press('ArrowDown');
+		await expect(alice).toHaveAttribute('aria-selected', 'true');
+		await expect(field).toHaveAttribute('aria-activedescendant', (await alice.getAttribute('id'))!);
+		await field.press('Enter');
+		await expect(field).toHaveValue('alice.test');
+		await expect(list).toBeHidden();
+		await expect(field).toHaveAttribute('aria-expanded', 'false');
+		await expect(field).toBeFocused();
+		// Choosing isn't signing in: nothing was submitted.
+		await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+	});
+
+	test('a suggestion can be tapped', async ({ page, net }) => {
+		void net;
+		await page.goto('/');
+		const field = page.getByRole('combobox', { name: 'Your handle' });
+		await field.pressSequentially('@bo');
+		await page.getByRole('option', { name: 'Bob @bob.test' }).click();
+		await expect(field).toHaveValue('bob.test');
+		await expect(page.getByRole('listbox', { name: 'Accounts' })).toBeHidden();
+	});
+
+	test('Escape closes the suggestions and keeps what was typed', async ({ page, net }) => {
+		void net;
+		await page.goto('/');
+		const field = page.getByRole('combobox', { name: 'Your handle' });
+		await field.pressSequentially('ali');
+		await expect(page.getByRole('option', { name: /alice\.test/ })).toBeVisible();
+		await field.press('Escape');
+		await expect(page.getByRole('listbox', { name: 'Accounts' })).toBeHidden();
+		await expect(field).toHaveValue('ali');
+	});
+
+	test('nothing is asked about a single character, and no match shows nothing', async ({ page, net }) => {
+		await page.goto('/');
+		const field = page.getByRole('combobox', { name: 'Your handle' });
+		await field.pressSequentially('a');
+		await page.waitForTimeout(500);
+		expect(net.typeaheadQueries).toEqual([]);
+		await field.fill('zzz');
+		await expect.poll(() => net.typeaheadQueries).toContain('zzz');
+		await expect(page.getByRole('listbox', { name: 'Accounts' })).toBeHidden();
+		await expect(field).toHaveAttribute('aria-expanded', 'false');
+	});
+});

@@ -35,6 +35,12 @@ export class MockAtNetwork {
 	/** Every XRPC call made to the PDS, for assertions. */
 	readonly calls: { method: string; body?: unknown; params: URLSearchParams }[] = [];
 	appmosphere: (url: URL) => { status: number; body: unknown } | undefined = () => undefined;
+	/** Accounts the public AppView's typeahead knows, and the questions it was asked. */
+	typeahead: { did: string; handle: string; displayName?: string; avatar?: string }[] = [
+		{ did: ALICE.did, handle: ALICE.handle, displayName: 'Alice' },
+		{ did: BOB.did, handle: BOB.handle, displayName: 'Bob' }
+	];
+	readonly typeaheadQueries: string[] = [];
 	/** Refuses a PDS method (e.g. a 401 for an ended session) instead of answering it. */
 	refuse: (method: string) => { status: number; error: string } | undefined = () => undefined;
 	#counter = 0;
@@ -92,6 +98,12 @@ export class MockAtNetwork {
 			const nsid = new URL(route.request().url()).searchParams.get('collection') ?? '';
 			const repos = [...this.repos.entries()].filter(([, colls]) => (colls.get(nsid)?.size ?? 0) > 0).map(([did]) => ({ did }));
 			return json(route, { repos });
+		});
+		await ctx.route('https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead**', (route) => {
+			const q = new URL(route.request().url()).searchParams.get('q') ?? '';
+			this.typeaheadQueries.push(q);
+			const actors = this.typeahead.filter((a) => a.handle.startsWith(q) || a.displayName?.toLowerCase().startsWith(q));
+			return json(route, { actors });
 		});
 		await ctx.route('https://appmosphe.re/**', (route) => {
 			const answer = this.appmosphere(new URL(route.request().url()));

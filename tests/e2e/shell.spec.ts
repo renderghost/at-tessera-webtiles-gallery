@@ -19,7 +19,7 @@ test('signed-out landing shows sign-in and browse', async ({ page }) => {
 	await page.goto('/');
 	await expect(page.getByRole('heading', { name: 'Your gallery of web tiles' })).toBeVisible();
 	await expect(page.getByText('Collect web tiles from across the Atmosphere into pages of your own.')).toBeVisible();
-	await expect(page.getByRole('textbox', { name: 'Your handle' })).toBeVisible();
+	await expect(page.getByRole('combobox', { name: 'Your handle' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Browse tiles' })).toHaveAttribute('href', '/directory');
 });

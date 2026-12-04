@@ -9,6 +9,7 @@ describe('config', () => {
 		expect(config.relayUrl).toBe('https://relay1.us-east.bsky.network');
 		expect(config.plcUrl).toBe('https://plc.directory');
 		expect(config.dohUrl).toBe('https://cloudflare-dns.com/dns-query');
+		expect(config.typeaheadUrl).toBe('https://public.api.bsky.app');
 		expect(config.e2e).toBe(false);
 	});
 
