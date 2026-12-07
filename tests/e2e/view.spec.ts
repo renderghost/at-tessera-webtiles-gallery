@@ -140,6 +140,32 @@ test.describe('on a laptop', () => {
 		await expect.poll(async () => Math.round((await box(frameOf(page, 0))).height)).toBe(400);
 	});
 
+	test('until a tile’s size is known, its card offers no width or height to choose', async ({ page, net, context }) => {
+		// Not in the directory or the relay's crawl, and its record held back: nothing yet says whether it declares a size.
+		await context.route(/com\.atproto\.sync\.listReposByCollection/, (route) => route.fulfill({ json: { repos: [] } }));
+		let release = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		await context.route(/com\.atproto\.repo\.getRecord.*collection=ing\.dasl\.masl/, async (route) => {
+			await held;
+			await route.fallback();
+		});
+		await seed(net, ALICE);
+		await useTestSession(page, ALICE);
+		await page.goto('/');
+		await expect(slot(page, 0)).toHaveAttribute('data-state', 'loading');
+		await expect(bar(page, 0).getByRole('group')).toHaveCount(0);
+		// Its name isn't known yet either: ⋯ is the bar's one button.
+		await expect(bar(page, 0).getByRole('button')).toHaveCount(1);
+		await bar(page, 0).getByRole('button').click();
+		const menu = page.getByRole('menu');
+		await expect(menu.getByRole('menuitem', { name: 'Rename' })).toBeVisible();
+		await expect(menu.getByRole('menuitemradio')).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		release();
+		await liveAt(page, 0);
+		await expect(button(page, 0, 'Snap to tile')).toHaveAttribute('aria-pressed', 'true');
+	});
+
 	test('a card too narrow for its switches keeps them in ⋯', async ({ page, net }) => {
 		await openOwn(page, net, [TINY, PLAIN]);
 		await expect.poll(() => widthOf(page, 0)).toBeCloseTo(240, 0);

@@ -517,7 +517,7 @@
 										sized={sizedOf(item)}
 										width={widthOf(item.cardWidth, sizedOf(item))}
 										view={item.view === 'actual' && sizedOf(item) ? 'actual' : 'fill'}
-										switches={!zone.compact && l.width >= SWITCHES_MIN_WIDTH}
+										switches={stage.knowsSizing(item) && !zone.compact && l.width >= SWITCHES_MIN_WIDTH}
 										onWidth={(w) => onLook(item.key, { cardWidth: w })}
 										onView={(v) => onLook(item.key, { view: v })}
 										onMenu={(opener) => openMenu(item.key, opener)}

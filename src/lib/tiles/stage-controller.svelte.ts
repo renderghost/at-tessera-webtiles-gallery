@@ -105,8 +105,10 @@ export class StageController {
 	states = $state<Record<string, SlotState>>({});
 	/** Names from running tiles' manifests, for items the directory doesn't know. */
 	titles = $state<Record<string, string>>({});
-	/** Sizing from running tiles' manifests. */
+	/** Sizing from tiles' manifests, read as they start or as the page is checked for changes. */
 	sizings = $state<Record<string, MaslSizing>>({});
+	/** Tiles whose manifest has been read: their sizing, or that they declare none, is known. */
+	described = $state<Record<string, true>>({});
 	/** Background colours from running tiles' manifests, unchecked: for the cards' fill and the stage's tint. */
 	backgrounds = $state<Record<string, string>>({});
 	/** Bumped whenever a frame is mounted or unmounted, so the view re-places frames. */
@@ -232,7 +234,9 @@ export class StageController {
 		const work = async (): Promise<void> => {
 			for (let item = queue[next++]; item; item = queue[next++]) {
 				try {
-					this.#observe(item.uri, await this.#load(item.uri, item.key));
+					const tile = await this.#load(item.uri, item.key);
+					this.#remember(item.uri, tile);
+					this.#observe(item.uri, tile);
 				} catch {
 					// Its slot says why when it's shown; try again on the next visit.
 					this.#surveyed.delete(item.key);
@@ -240,6 +244,22 @@ export class StageController {
 			}
 		};
 		for (let n = 0; n < SURVEY_AT_ONCE; n++) void work();
+	}
+
+	/** What a tile's manifest says of it: its name, size and colour, for its card before and while it runs. */
+	#remember(uri: string, tile: StageTile): void {
+		const name = tile.manifest?.name;
+		if (name && !this.titles[uri]) this.titles[uri] = name;
+		const sizing = tile.manifest?.sizing;
+		if (sizing && !this.sizings[uri]) this.sizings[uri] = sizing;
+		const background = tile.manifest?.background_color;
+		if (typeof background === 'string' && !this.backgrounds[uri]) this.backgrounds[uri] = background;
+		if (!this.described[uri]) this.described[uri] = true;
+	}
+
+	/** Whether a tile's sizing is known: the directory lists it, or its manifest has been read (issue #7). */
+	knowsSizing(item: StageItem): boolean {
+		return item.preview !== null || item.sizing !== undefined || !!this.described[item.uri];
 	}
 
 	#observe(uri: string, tile: StageTile): void {
@@ -381,6 +401,7 @@ export class StageController {
 		delete this.titles[uri];
 		delete this.sizings[uri];
 		delete this.backgrounds[uri];
+		delete this.described[uri];
 		for (const item of this.items) if (item.uri === uri) this.retry(item.key);
 	}
 
@@ -455,12 +476,7 @@ export class StageController {
 				const host = this.#host();
 				if (!host) return void this.#teardown(key);
 				entry.tile = tile;
-				const name = tile.manifest?.name;
-				if (name && !this.titles[uri]) this.titles[uri] = name;
-				const sizing = tile.manifest?.sizing;
-				if (sizing && !this.sizings[uri]) this.sizings[uri] = sizing;
-				const background = tile.manifest?.background_color;
-				if (typeof background === 'string' && !this.backgrounds[uri]) this.backgrounds[uri] = background;
+				this.#remember(uri, tile);
 				this.#observe(uri, tile);
 				const signal = entry.ac.signal;
 				tile.addEventListener('load', () => (this.states[key] = LIVE), { signal });

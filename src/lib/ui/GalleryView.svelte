@@ -157,7 +157,8 @@
 	/** The owner's choice of a card's width or height (issue #7), saved with the page. A default is saved as nothing. */
 	async function setLook(key: string, change: CardLook) {
 		const item = itemOf(key);
-		if (!editable || !page || !item) return;
+		// Until the tile's size is known, which widths it can have isn't: a choice then could be saved wrongly.
+		if (!editable || !page || !item || !controller?.knowsSizing(item)) return;
 		const name = nameOfKey(key);
 		if (change.cardWidth) {
 			const width = change.cardWidth;
@@ -356,8 +357,9 @@
 		];
 	});
 
-	/** The card's widths, then (for a tile that declares a size) its heights: the chosen ones checked. */
+	/** The card's widths, then (for a tile that declares a size) its heights: the chosen ones checked. None until its size is known. */
 	function lookItems(item: StageItem): MenuItem[] {
+		if (!controller?.knowsSizing(item)) return [];
 		const sized = sizedOf(item);
 		const width = widthOf(item.cardWidth, sized);
 		const view = item.view === 'actual' && sized ? 'actual' : 'fill';
