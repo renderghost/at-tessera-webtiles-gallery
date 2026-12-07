@@ -88,6 +88,7 @@
 		font: inherit;
 		font-size: 0.9rem;
 		text-decoration: none;
+		white-space: nowrap;
 		cursor: pointer;
 	}
 	main {
