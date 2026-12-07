@@ -1,5 +1,6 @@
 /** Fitting a tile to its box (spec §6.3). */
 import type { MaslSizing, SizeLimits } from '@dasl/tile-lexicon';
+import type { TileView } from '../gallery/schema';
 import { sanitiseAspect, type Size } from './geometry';
 
 const FLOOR = 48;
@@ -110,5 +111,44 @@ export function fitTile(frame: Size, zone: Size, zoom: number, gutter = 0): Tile
 		view: { width, height: zone.height / scale },
 		frame: { width: frame.width, height: frame.height },
 		scrolls
+	};
+}
+
+/** True when a tile declares both a width and a height: it has an Actual size to show. */
+export function hasDeclaredSize(sizing?: MaslSizing): boolean {
+	return positive(sizing?.width) !== undefined && positive(sizing?.height) !== undefined;
+}
+
+/**
+ * How a tile sits in its card (issue #5). `run` is the size it is told it is, locked (`limits` min = max) so
+ * its own requests to resize are answered with the same size. Nothing is scaled; an axis the tile overflows
+ * scrolls in the card.
+ */
+export interface TilePlacement {
+	run: Size;
+	limits: SizeLimits;
+	scrollX: boolean;
+	scrollY: boolean;
+}
+
+/**
+ * Fill (the default) offers the card, kept within any declared range; Actual size runs the declared size.
+ * Fit shows at Actual size until it ships: it needs the tile loader to measure a frame's own size.
+ */
+export function placeTile(view: TileView | undefined, sizing: MaslSizing | undefined, card: Size): TilePlacement {
+	const actual = (view === 'actual' || view === 'fit') && hasDeclaredSize(sizing);
+	const along = (dim: 'width' | 'height'): number => {
+		if (actual) return Math.max(FLOOR, positive(sizing?.[dim])!);
+		const Dim = dim === 'width' ? 'Width' : 'Height';
+		const lo = Math.max(FLOOR, positive(sizing?.[`min${Dim}`]) ?? FLOOR);
+		const hi = Math.max(lo, positive(sizing?.[`max${Dim}`]) ?? Infinity);
+		return Math.min(Math.max(positive(card[dim]) ?? FLOOR, lo), hi);
+	};
+	const run = { width: along('width'), height: along('height') };
+	return {
+		run,
+		limits: { minWidth: run.width, maxWidth: run.width, minHeight: run.height, maxHeight: run.height },
+		scrollX: run.width > card.width + 0.5,
+		scrollY: run.height > card.height + 0.5
 	};
 }

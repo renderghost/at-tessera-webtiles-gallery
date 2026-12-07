@@ -33,7 +33,11 @@ export interface SlotLayout {
 	distance: number;
 }
 
-export const NEIGHBOUR_SCALE = 0.9;
+/**
+ * Neighbours are drawn at full size, only dimmed: a live tile drawn at any other scale is measured wrongly by
+ * the tile loader, which then guards it against clicks and tells it a size it isn't (issue #5).
+ */
+export const NEIGHBOUR_SCALE = 1;
 export const COMPACT_MAX_WIDTH = 640;
 const MIN_ASPECT = 1 / 20;
 const MAX_ASPECT = 20;
@@ -58,6 +62,14 @@ export function safeZone(stage: Size, insets: StageInsets): Zone {
 
 export function gapFor(zone: Zone): number {
 	return zone.compact ? 12 : 24;
+}
+
+/**
+ * The card every tile on the stage sits in (issue #5): the safe zone less a gap each side, so each
+ * neighbour shows its full gutter (6% of the width, at least 48 px; 20 px compact) beyond the gap.
+ */
+export function cardFor(zone: Zone): Size {
+	return { width: Math.max(1, zone.width - 2 * gapFor(zone)), height: Math.max(1, zone.height) };
 }
 
 /** A usable aspect ratio: non-finite or non-positive → fallback (itself sanitised, else 1); clamped to [1/20, 20]. */
