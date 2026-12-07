@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DragTracker, pickTarget, rubberBand, WheelStepper } from './gestures';
+import { DragTracker, pickTarget, rubberBand, StripTrack, WheelStepper } from './gestures';
 
 const PITCH = 600;
 
@@ -102,5 +102,34 @@ describe('WheelStepper', () => {
 		expect(w.push(5, 80, 0)).toBe(0);
 		expect(w.push(20, 0, 500)).toBe(0);
 		expect(w.push(20, 0, 1000)).toBe(0);
+	});
+});
+
+describe('StripTrack', () => {
+	// A 400 px card, another 400 px card, then a full-width one (1156 px), 24 px apart.
+	const track = new StripTrack([424, 802], 600);
+
+	it('turns a position into pixels step by step, each step its own length', () => {
+		expect([0, 1, 1.5, 2].map((p) => track.toPx(p))).toEqual([0, 424, 825, 1226]);
+	});
+
+	it('runs on past either end at that end’s step', () => {
+		expect(track.toPx(-0.5)).toBe(-212);
+		expect(track.toPx(2.5)).toBe(1627);
+	});
+
+	it('turns pixels back into the same position', () => {
+		for (const p of [-0.5, 0, 0.3, 1, 1.75, 2, 2.4]) expect(track.toPosition(track.toPx(p))).toBeCloseTo(p);
+	});
+
+	it('gives the length of the step a position is in', () => {
+		expect([-1, 0.2, 1.2, 5].map((p) => track.stepAt(p))).toEqual([424, 424, 802, 802]);
+	});
+
+	it('with fewer than two slots, steps by the fallback pitch', () => {
+		const one = new StripTrack([], 600);
+		expect(one.toPx(0.5)).toBe(300);
+		expect(one.toPosition(-300)).toBe(-0.5);
+		expect(one.stepAt(0)).toBe(600);
 	});
 });

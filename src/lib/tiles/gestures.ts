@@ -108,3 +108,45 @@ export class WheelStepper {
 		return step;
 	}
 }
+
+/**
+ * Converts between a position along the strip and its offset in pixels, step by step: neighbouring cards are
+ * different distances apart when their widths differ (issue #7). `steps[i]` is the distance from slot i's centre
+ * to slot i + 1's. Past either end it runs on at that end's step; with fewer than two slots, at `fallback`.
+ */
+export class StripTrack {
+	#steps: number[];
+	#starts: number[];
+	#fallback: number;
+
+	constructor(steps: number[], fallback: number) {
+		const ok = (n: number) => Number.isFinite(n) && n > 0;
+		this.#fallback = ok(fallback) ? fallback : 1;
+		this.#steps = steps.map((s) => (ok(s) ? s : this.#fallback));
+		this.#starts = [0];
+		for (const s of this.#steps) this.#starts.push(this.#starts[this.#starts.length - 1] + s);
+	}
+
+	/** The length of the step a position is in (the end step, past either end). */
+	stepAt(position: number): number {
+		const n = this.#steps.length;
+		if (n === 0) return this.#fallback;
+		const k = Math.min(Math.max(Math.floor(position), 0), n - 1);
+		return this.#steps[k];
+	}
+
+	toPx(position: number): number {
+		const n = this.#steps.length;
+		if (n === 0) return position * this.#fallback;
+		const k = Math.min(Math.max(Math.floor(position), 0), n - 1);
+		return this.#starts[k] + (position - k) * this.#steps[k];
+	}
+
+	toPosition(px: number): number {
+		const n = this.#steps.length;
+		if (n === 0) return px / this.#fallback;
+		let k = 0;
+		while (k < n - 1 && px >= this.#starts[k + 1]) k++;
+		return k + (px - this.#starts[k]) / this.#steps[k];
+	}
+}

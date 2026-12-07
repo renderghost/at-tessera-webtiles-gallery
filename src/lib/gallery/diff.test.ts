@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { diffWrites, writeStrategy } from './diff';
 import { emptyGallery, type Gallery, type Page, type TileEntry } from './model';
-import { addPage, addTile, deletePage, movePage, renamePage, setTileView, touch } from './ops';
+import { addPage, addTile, deletePage, movePage, renamePage, setTileCardWidth, setTileView, touch } from './ops';
 
 const DID = 'did:plc:owneraaaaaaaaaaaaaaaaaaa';
 const T0 = '2026-12-01T00:00:00.000Z';
@@ -33,6 +33,12 @@ describe('diffWrites', () => {
 		const prev = persisted();
 		const next = touch(T1, prev)(setTileView('p1', 'a', 'actual')(prev));
 		expect(diffWrites(prev, next, T1)[0]).toHaveProperty('value.tiles', [{ ...tile('a'), view: 'actual' }]);
+	});
+
+	it('writes a tile\'s card width with its entry', () => {
+		const prev = persisted();
+		const next = touch(T1, prev)(setTileCardWidth('p1', 'a', 'full')(prev));
+		expect(diffWrites(prev, next, T1)[0]).toHaveProperty('value.tiles', [{ ...tile('a'), cardWidth: 'full' }]);
 	});
 
 	it('first persist creates the page and the gallery', () => {

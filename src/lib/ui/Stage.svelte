@@ -5,14 +5,16 @@
 	import { tileSize, type TileSizeControl } from '@dasl/tile-loader/size';
 	import { FrameHost } from '#lib/tiles/frame-host.js';
 	import { askBeforeOpening } from '#lib/tiles/link-prompt.js';
-	import { cardFor, layoutStrip, safeZone, type SlotLayout } from '#lib/tiles/geometry.js';
+	import { CARD_BAR, cardFor, layoutStrip, onStage, safeZone, type SlotLayout } from '#lib/tiles/geometry.js';
 	import { browserSupported, type SlotAction, type SlotState } from '#lib/tiles/runtime.js';
-	import { aspectOf, placeTile, type TilePlacement } from '#lib/tiles/sizing.js';
+	import { aspectOf, hasDeclaredSize, placeTile, widthOf, type CardLook, type TilePlacement } from '#lib/tiles/sizing.js';
 	import { safeColour } from '#lib/tiles/preview.js';
 	import { scrollbarWidth } from '#lib/util/scrollbar.js';
 	import { SeenStore } from '#lib/tiles/seen.js';
 	import { connection } from '#lib/util/connection.svelte.js';
 	import { StageController, type StageItem, type StageTile } from '#lib/tiles/stage-controller.svelte.js';
+	import CardControls from './CardControls.svelte';
+	import { SWITCHES_MIN_WIDTH } from './card-look';
 	import FocusHint from './FocusHint.svelte';
 	import PlusCard from './PlusCard.svelte';
 	import SlotPreview from './SlotPreview.svelte';
@@ -35,6 +37,10 @@
 		onPageReorder?: (step: 1 | -1) => void;
 		/** Every entry in the gallery, on any page: a live tile whose entry has gone is closed. */
 		keep?: ReadonlySet<string>;
+		/** The owner's: a card's width or height chosen from its bar (issue #7). Without it, bars show only names. */
+		onLook?: (key: string, change: CardLook) => void;
+		/** The owner's: the tile menu, opened from a card's ⋯. */
+		onMenu?: (key: string, x: number, y: number, opener: HTMLElement) => void;
 		/** Exposes the controller to the shell (tab strip, dots). */
 		controller?: StageController;
 	}
@@ -53,11 +59,11 @@
 		onReorder,
 		onPageReorder,
 		keep,
+		onLook,
+		onMenu,
 		controller = $bindable()
 	}: Props = $props();
 
-	const RENDER_DISTANCE = 2.75;
-	const FRAME_DISTANCE = 1.75;
 
 	let root = $state<HTMLElement>();
 	let layer = $state<HTMLDivElement>();
@@ -82,16 +88,21 @@
 	stage.onVerticalSwipe = (step) => onPageStep?.(step);
 
 	const zone = $derived(safeZone({ width: Math.max(width, 1), height: Math.max(height, 1) }, { top: 0, right: 0, bottom: 0, left: 0 }));
-	/** The card every tile sits in, the same for all of them (issue #5). */
-	const card = $derived(cardFor(zone));
+	/** The most room a card has: every card is this tall; its width follows its tile (issue #7). */
+	const room = $derived(cardFor(zone));
+	/** That room under a card's bar: the most a tile is offered. */
+	const tileRoom = $derived({ width: room.width, height: Math.max(1, room.height - CARD_BAR) });
+	/** The browser's scroll bar: a card shaped to a tile that scrolls down is that much wider. */
+	const gutter = scrollbarWidth();
 
 	const sizingOf = (item: StageItem) => item.sizing ?? stage.sizings[item.uri];
+	const sizedOf = (item: StageItem) => hasDeclaredSize(sizingOf(item));
 	const nameOf = (item: StageItem) => stage.nameOf(item);
-	/** The size a tile runs at in its card, for its view: the card (Fill), or its declared size (Actual size). */
-	const placementOf = (item: StageItem) => placeTile(item.view, sizingOf(item), card);
+	/** A tile's card width and the size it runs at, for its width and height settings. */
+	const placementOf = (item: StageItem) => placeTile(item, sizingOf(item), tileRoom, gutter);
 	/** The tile's own shape, for picking its screenshot. */
 	const shapeOf = (item: StageItem) =>
-		aspectOf({ sizing: sizingOf(item), screenshots: item.preview?.screenshots }, card.width / card.height);
+		aspectOf({ sizing: sizingOf(item), screenshots: item.preview?.screenshots }, placementOf(item).width / tileRoom.height);
 	/** The card's fill: the tile's declared colour (directory, else manifest), checked. */
 	const fillColour = (item: StageItem) => safeColour(item.preview?.backgroundColor) ?? safeColour(stage.backgrounds[item.uri]);
 	/** The colour the stage takes a soft tint of while the tile is current. */
@@ -99,7 +110,7 @@
 
 	// Each tile's frame: as the loader settled it, else as it is offered.
 	const frames = $derived(stage.items.map((it) => stage.frameSizes[it.key] ?? placementOf(it).run));
-	const boxes = $derived([...stage.items.map(() => card), ...(stage.trailing ? [card] : [])]);
+	const boxes = $derived([...stage.items.map((it) => ({ width: placementOf(it).width, height: room.height })), ...(stage.trailing ? [room] : [])]);
 	const layout = $derived(layoutStrip(boxes, stage.position, zone));
 	const count = $derived(stage.count);
 
@@ -121,17 +132,38 @@
 		});
 	});
 
-	// Distance between slot centres at rest, for turning drags into positions.
+	// Distances between slot centres at rest, step by step, for turning drags into positions.
 	$effect(() => {
-		const i = stage.index;
-		const settled = layoutStrip(boxes, i, zone);
-		const other = settled[i + 1] ?? settled[i - 1];
-		stage.pitch = other && settled[i] ? Math.abs(other.x - settled[i].x) : zone.width;
+		const settled = layoutStrip(boxes, untrack(() => stage.index), zone);
+		stage.steps = settled.slice(1).map((l, i) => l.x - settled[i].x);
+		stage.pitch = zone.width;
 	});
 
 	$effect(() => {
 		const i = stage.index;
 		untrack(() => onIndexChange?.(i, stage.items[i]));
+	});
+
+	// Moving on from a focused control in a card's bar: the old bar goes inert, so the keyboard follows to the same
+	// control on the new card, else its ⋯, rather than falling back to the top of the page.
+	let carried: string | null | undefined;
+	$effect.pre(() => {
+		void stage.index;
+		const active = document.activeElement;
+		const inBar = active instanceof HTMLElement && !!root?.contains(active) && !!active.closest('[data-testid="card-bar"]');
+		carried = inBar ? active.getAttribute('aria-label') : undefined;
+	});
+	$effect(() => {
+		const i = stage.index;
+		const label = carried;
+		carried = undefined;
+		if (label === undefined) return;
+		untrack(() => {
+			const bar = root?.querySelector(`[data-slot="${i}"] [data-testid="card-bar"]:not([inert])`);
+			const buttons = [...(bar?.querySelectorAll('button') ?? [])];
+			const same = buttons.find((b) => b.getAttribute('aria-label') === label);
+			(same ?? buttons.find((b) => b.getAttribute('aria-haspopup') === 'menu'))?.focus();
+		});
 	});
 
 	// Offline (§10): tiles that aren't running wait for a connection, and start when it's back.
@@ -177,7 +209,7 @@
 		void stage.mounts;
 		const lay = layout;
 		const atRest = Math.abs(stage.position - stage.index) < 0.001;
-		const gutter = scrollbarWidth();
+		const stageWidth = width;
 		for (const key of host.keys()) {
 			const slot = slotFor(key, lay);
 			const frame = slot ? frames[slot.index] : undefined;
@@ -187,22 +219,23 @@
 				continue;
 			}
 			const state = stage.stateOf(key);
+			// The tile's window is the card under its bar.
 			host.place(key, {
 				x: slot.x,
-				y: slot.y,
+				y: slot.y + CARD_BAR / 2,
 				cardWidth: slot.width,
-				cardHeight: slot.height,
+				cardHeight: Math.max(1, slot.height - CARD_BAR),
 				frameWidth: frame.width,
 				frameHeight: frame.height,
 				gutter,
-				visible: state.kind === 'live' && slot.distance < FRAME_DISTANCE,
+				visible: state.kind === 'live' && onStage(slot, stageWidth),
 				interactive: atRest && slot.index === stage.index,
 				dim: slot.distance > 0.5
 			});
 		}
 	});
 
-	// Every live tile is told its size again when the card changes (a resize, a rotation) or its view does.
+	// Every live tile is told its size again when the room changes (a resize, a rotation) or its look does.
 	$effect(() => {
 		const wanted = new Map(stage.items.map((it) => [it.key, placementOf(it)]));
 		untrack(() => {
@@ -421,6 +454,13 @@
 	const slotTransform = (l: SlotLayout) =>
 		`translate(${l.x - l.width / 2}px, ${l.y - l.height / 2}px) scale(${l.scale})`;
 	const slotOpacity = (l: SlotLayout) => 1 - 0.28 * Math.min(l.distance, 1);
+	/** A slot is drawn while any of it is on the stage or half a stage from it, and always beside the current one. */
+	const drawn = (l: SlotLayout) => l.distance <= 1 || onStage(l, width, width / 2);
+
+	function openMenu(key: string, opener: HTMLElement) {
+		const r = opener.getBoundingClientRect();
+		onMenu?.(key, r.left, r.bottom + 4, opener);
+	}
 </script>
 
 <svelte:window {onkeydown} {onblur} onfocus={() => (hint = false)} />
@@ -443,7 +483,7 @@
 >
 	<div class="strip">
 		{#each layout as l (l.index < stage.items.length ? stage.items[l.index].key : '+')}
-			{#if l.distance <= RENDER_DISTANCE}
+			{#if drawn(l)}
 				{@const item = stage.items[l.index]}
 				<div
 					class="slot"
@@ -467,8 +507,24 @@
 							status={offered(stage.stateOf(item.key))}
 							aspect={shapeOf(item)}
 							colour={fillColour(item)}
+							current={l.index === stage.index}
 							onAction={(action) => act(item, action)}
-						/>
+						>
+							{#snippet controls()}
+								{#if onLook}
+									<CardControls
+										name={nameOf(item)}
+										sized={sizedOf(item)}
+										width={widthOf(item.cardWidth, sizedOf(item))}
+										view={item.view === 'actual' && sizedOf(item) ? 'actual' : 'fill'}
+										switches={stage.knowsSizing(item) && !zone.compact && l.width >= SWITCHES_MIN_WIDTH}
+										onWidth={(w) => onLook(item.key, { cardWidth: w })}
+										onView={(v) => onLook(item.key, { view: v })}
+										onMenu={(opener) => openMenu(item.key, opener)}
+									/>
+								{/if}
+							{/snippet}
+						</SlotPreview>
 					{:else}
 						<PlusCard {onAdd} hint={plusHint} current={l.index === stage.index} />
 					{/if}
@@ -509,7 +565,8 @@
 	}
 	.frames :global(.frame-wrap) {
 		pointer-events: auto;
-		border-radius: var(--radius-card);
+		/* Under the card's bar: only its lower corners are the card's. */
+		border-radius: 0 0 var(--radius-card) var(--radius-card);
 		overflow: hidden;
 		transition: opacity 200ms ease;
 		will-change: transform;

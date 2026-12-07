@@ -4,10 +4,10 @@
  */
 
 export interface Placement {
-	/** The card's centre, in the container's coordinates. */
+	/** The centre of the tile's window, in the container's coordinates. */
 	x: number;
 	y: number;
-	/** The card: the same for every tile on the stage (issue #5). */
+	/** The tile's window: its card, under the card's bar (issue #7). */
 	cardWidth: number;
 	cardHeight: number;
 	/** The size the tile runs at. Never scaled: centred on an axis it is smaller, scrolled on one it overflows. */

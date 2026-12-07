@@ -96,6 +96,18 @@ describe('StageController', () => {
 		expect(stage.position).toBe(1);
 	});
 
+	it('a drag follows the finger across steps of different lengths', () => {
+		const { stage } = setup(3);
+		stage.goTo(1, { animate: false });
+		// From a 400 px card back to another 400 px card is 424 px; on to a full-width card, 802 px.
+		stage.steps = [424, 802];
+		stage.dragStart(500, 300, 0);
+		for (let i = 1; i <= 10; i++) stage.dragMove(500 + 30 * i, 302, i * 120);
+		expect(stage.position).toBeCloseTo(1 - 300 / 424, 2);
+		stage.dragEnd(1200);
+		expect(stage.index).toBe(0);
+	});
+
 	it('a vertical drag asks for another page instead of moving', () => {
 		const { stage } = setup(5);
 		const onVertical = vi.fn();
@@ -309,6 +321,31 @@ describe('StageController.updated', () => {
 		};
 	}
 	const withCid = (cid: string | undefined) => async () => Object.assign(new FakeTile(), { manifestCid: cid });
+
+	it('the check reads each tile’s size, name and colour, so its card is shaped before it starts (issue #7)', async () => {
+		const seen = seenFake(new Set());
+		const sized = async (uri: string) =>
+			Object.assign(new FakeTile(), {
+				manifestCid: 'bafy',
+				manifest: uri === item('t3').uri ? { name: 'Three', sizing: { width: 400, height: 1480 }, background_color: '#123456' } : { name: 'Other' }
+			});
+		const { stage, items, flush } = setup(5, { seen, load: sized });
+		expect(stage.knowsSizing(items[3])).toBe(false);
+		await flush();
+		await flush();
+		expect(stage.sizings[items[3].uri]).toEqual({ width: 400, height: 1480 });
+		expect(stage.backgrounds[items[3].uri]).toBe('#123456');
+		expect(stage.nameOf({ ...items[3], name: '' })).toBe('Three');
+		// Read, with no size declared: known to have none.
+		expect(stage.knowsSizing(items[1])).toBe(true);
+		expect(stage.sizings[items[1].uri]).toBeUndefined();
+	});
+
+	it('a tile the directory lists has its sizing known from the start', () => {
+		const { stage, items } = setup(2);
+		expect(stage.knowsSizing({ ...items[1], preview: { sizing: null } as never })).toBe(true);
+		expect(stage.knowsSizing(items[1])).toBe(false);
+	});
 
 	it('every tile on the page is checked for changes, not only the one in view (§5.6)', async () => {
 		const seen = seenFake(new Set([item('t3').uri]));

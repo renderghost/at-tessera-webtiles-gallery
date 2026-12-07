@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { aspectOf, fitTile, frameRequest, hasDeclaredSize, placeTile, roomFor, stageZoom } from './sizing';
+import type { CardWidth } from '../gallery/schema';
+import { aspectOf, defaultWidth, fitTile, frameRequest, hasDeclaredSize, placeTile, roomFor, stageZoom, widthChoices, widthOf } from './sizing';
 
 describe('aspectOf', () => {
 	it('prefers declared sizing, then a screenshot, then the fallback', () => {
@@ -144,59 +145,91 @@ describe('fitTile', () => {
 });
 
 describe('placeTile', () => {
-	const card = { width: 1220, height: 700 };
+	// The room a card has: the stage's width less its gaps, and its height under the bar.
+	const room = { width: 1220, height: 656 };
 	const locked = (w: number, h: number) => ({ minWidth: w, maxWidth: w, minHeight: h, maxHeight: h });
+	const beat = { width: 400, height: 1480 };
+	const small = { width: 560, height: 400 };
+	const wide = { width: 1600, height: 400 };
 
-	it('Fill offers a sized tile the card, locked, with nothing to scroll', () => {
-		expect(placeTile('fill', { width: 800, height: 450 }, card)).toEqual({
-			run: card,
-			limits: locked(1220, 700),
-			scrollX: false,
-			scrollY: false
-		});
+	it('snaps a sized tile’s card to its width and offers it the card’s height, locked', () => {
+		expect(placeTile({}, beat, room)).toEqual({ width: 400, run: { width: 400, height: 656 }, limits: locked(400, 656) });
 	});
 
-	it('Fill offers a tile with no declared size the card', () => {
-		expect(placeTile('fill', undefined, card).run).toEqual(card);
-		expect(placeTile(undefined, undefined, card).run).toEqual(card);
+	it('Actual size keeps the declared size; a tile taller than the card widens it by the scroll bar', () => {
+		expect(placeTile({ view: 'actual' }, beat, room, 15)).toEqual({ width: 415, run: beat, limits: locked(400, 1480) });
 	});
 
-	it('Fill keeps the card within a declared range', () => {
-		const p = placeTile('fill', { minWidth: 200, maxWidth: 600, minHeight: 100, maxHeight: 300 }, card);
-		expect(p.run).toEqual({ width: 600, height: 300 });
-		expect(p.limits).toEqual(locked(600, 300));
-		expect([p.scrollX, p.scrollY]).toEqual([false, false]);
+	it('Actual size shorter than the card needs no scroll bar', () => {
+		expect(placeTile({ view: 'actual' }, small, room, 15)).toMatchObject({ width: 560, run: small });
 	});
 
-	it('Fill with a minimum bigger than the card scrolls on that axis', () => {
-		const p = placeTile('fill', { minHeight: 900 }, card);
-		expect(p.run).toEqual({ width: 1220, height: 900 });
-		expect([p.scrollX, p.scrollY]).toEqual([false, true]);
+	it('Full width: the card takes the room’s width; Fill offers it all, Actual size keeps the declared size', () => {
+		expect(placeTile({ cardWidth: 'full' }, small, room)).toMatchObject({ width: 1220, run: room });
+		expect(placeTile({ cardWidth: 'full', view: 'actual' }, beat, room, 15)).toMatchObject({ width: 1220, run: beat });
 	});
 
-	it('Actual size runs at the declared size, locked', () => {
-		const p = placeTile('actual', { width: 360, height: 300 }, card);
-		expect(p.run).toEqual({ width: 360, height: 300 });
-		expect(p.limits).toEqual(locked(360, 300));
-		expect([p.scrollX, p.scrollY]).toEqual([false, false]);
+	it('a snapped tile wider than the room fills it: Fill reflows to it, Actual size scrolls sideways', () => {
+		expect(placeTile({}, wide, room)).toMatchObject({ width: 1220, run: room });
+		expect(placeTile({ view: 'actual' }, wide, room)).toMatchObject({ width: 1220, run: wide });
 	});
 
-	it('Actual size bigger than the card scrolls on each axis it overflows', () => {
-		expect(placeTile('actual', { width: 1600, height: 1000 }, card)).toMatchObject({ scrollX: true, scrollY: true });
-		expect(placeTile('actual', { width: 720, height: 1500 }, card)).toMatchObject({ scrollX: false, scrollY: true });
+	it('a tile that declares no size is Full width; Landscape and Portrait shape its card on the card’s height', () => {
+		expect(placeTile({}, undefined, room)).toMatchObject({ width: 1220, run: room });
+		const landscape = placeTile({ cardWidth: 'landscape' }, undefined, room);
+		expect(landscape.width).toBeCloseTo((656 * 4) / 3);
+		expect(landscape.run).toEqual({ width: landscape.width, height: 656 });
+		expect(placeTile({ cardWidth: 'portrait' }, undefined, room)).toMatchObject({ width: 492, run: { width: 492, height: 656 } });
 	});
 
-	it('Actual size without a usable declared size is Fill', () => {
-		expect(placeTile('actual', undefined, card).run).toEqual(card);
-		expect(placeTile('actual', { width: -5, height: Number.NaN }, card).run).toEqual(card);
+	it('a shape wider than the room is held to it', () => {
+		expect(placeTile({ cardWidth: 'landscape' }, undefined, { width: 500, height: 656 }).width).toBe(500);
 	});
 
-	it('Fit shows at Actual size until it ships', () => {
-		expect(placeTile('fit', { width: 360, height: 300 }, card)).toEqual(placeTile('actual', { width: 360, height: 300 }, card));
+	it('a width that doesn’t suit the tile is its default', () => {
+		expect(placeTile({ cardWidth: 'landscape' }, beat, room).width).toBe(400);
+		expect(placeTile({ cardWidth: 'snap' }, undefined, room).width).toBe(1220);
+	});
+
+	it('Fill keeps the tile within a declared range', () => {
+		const p = placeTile({}, { minWidth: 200, maxWidth: 600, minHeight: 100, maxHeight: 300 }, room);
+		expect(p).toMatchObject({ width: 1220, run: { width: 600, height: 300 }, limits: locked(600, 300) });
+	});
+
+	it('a shaped card whose tile must be taller than the card widens by the scroll bar, the tile staying as wide', () => {
+		const p = placeTile({ cardWidth: 'portrait' }, { minHeight: 900 }, room, 15);
+		expect(p).toMatchObject({ width: 507, run: { width: 492, height: 900 } });
+	});
+
+	it('Actual size is Fill for a tile without a usable declared size', () => {
+		expect(placeTile({ view: 'actual' }, undefined, room).run).toEqual(room);
+		expect(placeTile({ view: 'actual' }, { width: -5, height: Number.NaN }, room).run).toEqual(room);
+	});
+
+	it('a card is never narrower than 160 px, unless the room is', () => {
+		expect(placeTile({}, { width: 100, height: 80 }, room)).toMatchObject({ width: 160, run: { width: 160, height: 656 } });
+		expect(placeTile({ view: 'actual' }, { width: 100, height: 80 }, room)).toMatchObject({ width: 160, run: { width: 100, height: 80 } });
+		expect(placeTile({}, { width: 100, height: 80 }, { width: 120, height: 656 }).width).toBe(120);
 	});
 
 	it('never offers less than the 48 px floor', () => {
-		expect(placeTile('fill', undefined, { width: 10, height: 0 }).run).toEqual({ width: 48, height: 48 });
+		expect(placeTile({}, undefined, { width: 10, height: 0 })).toMatchObject({ width: 10, run: { width: 48, height: 48 } });
+	});
+});
+
+describe('widthOf', () => {
+	it('is Snap or Full width for a sized tile, Snap by default', () => {
+		expect([undefined, 'full', 'snap', 'landscape', 'portrait'].map((w) => widthOf(w as CardWidth, true))).toEqual(['snap', 'full', 'snap', 'snap', 'snap']);
+	});
+
+	it('is Full width, Landscape or Portrait for one without a size, Full width by default', () => {
+		expect([undefined, 'full', 'snap', 'landscape', 'portrait'].map((w) => widthOf(w as CardWidth, false))).toEqual(['full', 'full', 'full', 'landscape', 'portrait']);
+	});
+
+	it('offers each kind its own widths, the default included', () => {
+		expect(widthChoices(true)).toEqual(['full', 'snap']);
+		expect(widthChoices(false)).toEqual(['full', 'landscape', 'portrait']);
+		expect([defaultWidth(true), defaultWidth(false)]).toEqual(['snap', 'full']);
 	});
 });
 

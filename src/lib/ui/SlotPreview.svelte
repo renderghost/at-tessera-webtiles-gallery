@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { CARD_BAR } from '#lib/tiles/geometry.js';
 	import { graphemes } from '#lib/util/graphemes.js';
 	import { pickPreview } from '#lib/tiles/preview.js';
 	import type { SlotAction, SlotState } from '#lib/tiles/runtime.js';
@@ -13,9 +15,13 @@
 		aspect: number;
 		/** The card's fill: the tile's declared colour, already checked. Without one, its screenshot, blurred. */
 		colour?: string;
+		/** The card in front of you: only its bar takes input. Others' are inert, so a press goes to the card. */
+		current: boolean;
+		/** The owner's switches and ⋯, at the end of the bar. */
+		controls?: Snippet;
 		onAction: (action: SlotAction) => void;
 	}
-	let { item, name, status, aspect, colour, onAction }: Props = $props();
+	let { item, name, status, aspect, colour, current, controls, onAction }: Props = $props();
 
 	const shot = $derived(pickPreview({ screenshots: item.preview?.screenshots ?? [] }, aspect));
 	const iconUrl = $derived(item.preview?.iconUrl);
@@ -34,40 +40,44 @@
 	const hasShot = $derived(shot.kind === 'screenshot' && !shotFailed);
 </script>
 
-<!-- The card (issue #5): its fill shows while the tile loads, around a tile smaller than the card and behind a
-     transparent one; the screenshot, name and spinner give way to the tile once it is live. -->
+<!-- The card (issues #5, #7): a bar along the top with the tile's icon and name; beneath it the card's fill,
+     which shows while the tile loads, around a tile smaller than the card and behind a transparent one. The
+     screenshot and spinner give way to the tile once it is live. -->
 <div class="card" class:live style:background={colour ?? 'var(--surface-raised)'} data-fill={colour ? 'colour' : hasShot ? 'blur' : 'surface'}>
-	{#if !colour && hasShot && shot.kind === 'screenshot'}
-		<img class="backdrop" src={shot.url} alt="" decoding="async" referrerpolicy="no-referrer" draggable="false" />
-	{/if}
-	<div class="content" aria-hidden={live ? 'true' : undefined}>
-		{#if hasShot && shot.kind === 'screenshot'}
-			<img
-				class="shot"
-				src={shot.url}
-				alt=""
-				loading="lazy"
-				decoding="async"
-				referrerpolicy="no-referrer"
-				draggable="false"
-				onerror={() => (shotFailed = true)}
-			/>
+	<div class="bar" style:height="{CARD_BAR}px" inert={!current} data-testid="card-bar">
+		{#if iconUrl && !iconFailed}
+			<img class="icon" src={iconUrl} alt="" decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (iconFailed = true)} />
+		{:else}
+			<span class="glyph" aria-hidden="true">{glyph}</span>
 		{/if}
-		<div class="label">
-			{#if iconUrl && !iconFailed}
-				<img class="icon" src={iconUrl} alt="" decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (iconFailed = true)} />
-			{:else}
-				<span class="glyph" aria-hidden="true">{glyph}</span>
+		<span class="name">{name}</span>
+		{@render controls?.()}
+	</div>
+	<div class="body" style:top="{CARD_BAR}px">
+		{#if !colour && hasShot && shot.kind === 'screenshot'}
+			<img class="backdrop" src={shot.url} alt="" decoding="async" referrerpolicy="no-referrer" draggable="false" />
+		{/if}
+		<div class="content" aria-hidden={live ? 'true' : undefined}>
+			{#if hasShot && shot.kind === 'screenshot'}
+				<img
+					class="shot"
+					src={shot.url}
+					alt=""
+					loading="lazy"
+					decoding="async"
+					referrerpolicy="no-referrer"
+					draggable="false"
+					onerror={() => (shotFailed = true)}
+				/>
 			{/if}
-			<span class="name">{name}</span>
 			{#if status.kind === 'loading'}
 				<span class="loading" role="img" aria-label="Starting {name}"></span>
 			{/if}
 		</div>
+		{#if status.kind === 'error'}
+			<SlotError error={status} {onAction} />
+		{/if}
 	</div>
-	{#if status.kind === 'error'}
-		<SlotError error={status} {onAction} />
-	{/if}
 </div>
 
 <style>
@@ -79,6 +89,22 @@
 		box-shadow: var(--shadow);
 		outline: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
 		outline-offset: -1px;
+	}
+	.bar {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: 0 var(--space-1) 0 var(--space-3);
+		background: var(--surface-raised);
+		border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+		color: var(--ink);
+	}
+	.body {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
 	}
 	.backdrop {
 		position: absolute;
@@ -117,21 +143,10 @@
 		box-shadow: var(--shadow);
 		user-select: none;
 	}
-	.label {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		max-width: 100%;
-		flex: none;
-		background: color-mix(in srgb, var(--surface-raised) 86%, transparent);
-		padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
-		border-radius: var(--radius-pill);
-		color: var(--ink);
-	}
 	.icon,
 	.glyph {
-		width: 28px;
-		height: 28px;
+		width: 24px;
+		height: 24px;
 		flex: none;
 		border-radius: 22%;
 	}
@@ -144,20 +159,21 @@
 		font-family: var(--font-display);
 		font-variation-settings: 'SOFT' 100;
 		font-weight: 800;
-		font-size: 1.1rem;
+		font-size: 1rem;
 		line-height: 1;
 	}
 	.name {
+		flex: 1 1 auto;
 		min-width: 0;
 		font-weight: 600;
-		font-size: clamp(0.9rem, 1.4vw, 1.05rem);
+		font-size: 0.95rem;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.loading {
-		width: 16px;
-		height: 16px;
+		width: 20px;
+		height: 20px;
 		flex: none;
 		border-radius: 50%;
 		border: 2.5px solid color-mix(in srgb, var(--ink) 18%, transparent);

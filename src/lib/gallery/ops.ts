@@ -1,5 +1,5 @@
 /** Pure gallery operations. Each returns a new gallery (or the same one, when nothing changes). */
-import { MAX_TILES, cleanEmoji, cleanName, type TileView } from './schema';
+import { MAX_TILES, cleanEmoji, cleanName, type CardWidth, type TileView } from './schema';
 import type { Gallery, Page, TileEntry } from './model';
 
 export type GalleryOp = (g: Gallery) => Gallery;
@@ -91,11 +91,28 @@ export const setTileEmoji =
 		return withTile(g, pageRkey, entryId, (t) => setOptional(t, 'emoji', emoji));
 	};
 
-/** Saves how a tile is shown on its card. Fill is the default, so it's saved as no view at all. */
+/** Sets a choice of the owner's, and drops a value of that field Tessera didn't know: the choice replaces it. */
+function choose<K extends 'view' | 'cardWidth'>(t: TileEntry, key: K, value: TileEntry[K] | undefined): TileEntry {
+	const next = setOptional(t, key, value);
+	if (!t.extra || !(key in t.extra)) return next;
+	const { [key]: _gone, ...rest } = t.extra;
+	const out = { ...next };
+	if (Object.keys(rest).length) out.extra = rest;
+	else delete out.extra;
+	return out;
+}
+
+/** Saves a tile's height on its card. Fill is the default, so it's saved as no view at all. */
 export const setTileView =
 	(pageRkey: string, entryId: string, view: TileView | undefined): GalleryOp =>
 	(g) =>
-		withTile(g, pageRkey, entryId, (t) => setOptional(t, 'view', view === 'fill' ? undefined : view));
+		withTile(g, pageRkey, entryId, (t) => choose(t, 'view', view === 'fill' ? undefined : view));
+
+/** Saves a card's width; `undefined` is the default for the tile's kind, saved as no width at all. */
+export const setTileCardWidth =
+	(pageRkey: string, entryId: string, width: CardWidth | undefined): GalleryOp =>
+	(g) =>
+		withTile(g, pageRkey, entryId, (t) => choose(t, 'cardWidth', width));
 
 /** Moves an entry to the end of another page; blocked (returns `g`) when the target already has the tile or is full. */
 export const moveTileToPage =

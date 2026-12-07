@@ -35,12 +35,11 @@ test('public gallery is read-only', async ({ page, net }) => {
 	await expect(page.getByRole('button', { name: 'Games' })).toBeVisible();
 });
 
-test('a public gallery’s header keeps every control on one line, the view toggle included', async ({ page, net }) => {
+test('a public gallery’s header keeps every control on one line', async ({ page, net }) => {
 	const small = await publishTile(net, BOB, SMALL);
 	seedGallery(net, BOB, [{ rkey: '3home00000001', name: 'Home', tiles: [small] }]);
 	await page.goto('/@bob.test');
 	await stageReady(page);
-	await expect(page.getByRole('button', { name: 'Actual size' })).toBeVisible();
 	const signIn = page.getByRole('banner').getByRole('link', { name: 'Sign in' });
 	// The lines its words are set on.
 	const lines = await signIn.evaluate((el) => {

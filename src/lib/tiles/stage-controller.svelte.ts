@@ -3,11 +3,11 @@
  * tiles are live, and what each slot shows. The view (Stage.svelte) draws it.
  */
 import type { MaslSizing } from '@dasl/tile-lexicon';
-import type { TileView } from '../gallery/schema';
+import type { CardWidth, TileView } from '../gallery/schema';
 import type { DirectoryTile } from '../directory/types';
 import type { FrameHost } from './frame-host';
 import type { Size } from './geometry';
-import { DragTracker, WheelStepper, pickTarget, rubberBand } from './gestures';
+import { DragTracker, StripTrack, WheelStepper, pickTarget, rubberBand } from './gestures';
 import { LivePool } from './pool';
 import {
 	OFFLINE_STATE,
@@ -28,8 +28,10 @@ export interface StageItem {
 	emoji?: string;
 	preview: DirectoryTile | null;
 	sizing?: MaslSizing;
-	/** How it's shown on its card (issue #5): absent means Fill. */
+	/** Its height on its card (issues #5, #7): absent means Fill. */
 	view?: TileView;
+	/** Its card's width (issue #7): absent means the default for its kind. */
+	cardWidth?: CardWidth;
 }
 
 /** What the stage needs of a loaded tile (a `Tile` from @dasl/tile-loader). */
@@ -103,9 +105,11 @@ export class StageController {
 	states = $state<Record<string, SlotState>>({});
 	/** Names from running tiles' manifests, for items the directory doesn't know. */
 	titles = $state<Record<string, string>>({});
-	/** Sizing from running tiles' manifests. */
+	/** Sizing from tiles' manifests, read as they start or as the page is checked for changes. */
 	sizings = $state<Record<string, MaslSizing>>({});
-	/** Background colours from running tiles' manifests, unchecked: for the bands around them (§6.1). */
+	/** Tiles whose manifest has been read: their sizing, or that they declare none, is known. */
+	described = $state<Record<string, true>>({});
+	/** Background colours from running tiles' manifests, unchecked: for the cards' fill and the stage's tint. */
 	backgrounds = $state<Record<string, string>>({});
 	/** Bumped whenever a frame is mounted or unmounted, so the view re-places frames. */
 	mounts = $state(0);
@@ -115,7 +119,9 @@ export class StageController {
 	updated = $state<Record<string, true>>({});
 	/** Slots after the items: the `+` card. */
 	trailing = $state(0);
-	/** Pixels between adjacent slot centres; the view keeps it current. */
+	/** Pixels from each slot's centre to the next's (they differ with card widths); the view keeps them current. */
+	steps: number[] = [];
+	/** The step to use with fewer than two slots. */
 	pitch = 600;
 	onVerticalSwipe: ((step: 1 | -1) => void) | undefined;
 
@@ -228,7 +234,9 @@ export class StageController {
 		const work = async (): Promise<void> => {
 			for (let item = queue[next++]; item; item = queue[next++]) {
 				try {
-					this.#observe(item.uri, await this.#load(item.uri, item.key));
+					const tile = await this.#load(item.uri, item.key);
+					this.#remember(item.uri, tile);
+					this.#observe(item.uri, tile);
 				} catch {
 					// Its slot says why when it's shown; try again on the next visit.
 					this.#surveyed.delete(item.key);
@@ -236,6 +244,22 @@ export class StageController {
 			}
 		};
 		for (let n = 0; n < SURVEY_AT_ONCE; n++) void work();
+	}
+
+	/** What a tile's manifest says of it: its name, size and colour, for its card before and while it runs. */
+	#remember(uri: string, tile: StageTile): void {
+		const name = tile.manifest?.name;
+		if (name && !this.titles[uri]) this.titles[uri] = name;
+		const sizing = tile.manifest?.sizing;
+		if (sizing && !this.sizings[uri]) this.sizings[uri] = sizing;
+		const background = tile.manifest?.background_color;
+		if (typeof background === 'string' && !this.backgrounds[uri]) this.backgrounds[uri] = background;
+		if (!this.described[uri]) this.described[uri] = true;
+	}
+
+	/** Whether a tile's sizing is known: the directory lists it, or its manifest has been read (issue #7). */
+	knowsSizing(item: StageItem): boolean {
+		return item.preview !== null || item.sizing !== undefined || !!this.described[item.uri];
 	}
 
 	#observe(uri: string, tile: StageTile): void {
@@ -279,7 +303,9 @@ export class StageController {
 		this.#tracker.move(x, y, t);
 		this.#lastMoveT = t;
 		if (this.#tracker.axis() === 'x') {
-			this.position = rubberBand(this.#dragFrom - this.#tracker.dx / (this.pitch || 1), this.count);
+			// The point under the finger stays under it, whatever the widths of the cards it passes.
+			const track = this.#track();
+			this.position = rubberBand(track.toPosition(track.toPx(this.#dragFrom) - this.#tracker.dx), this.count);
 		}
 	}
 
@@ -295,7 +321,7 @@ export class StageController {
 					start: Math.round(this.#dragFrom),
 					position: this.position,
 					velocityX,
-					pitch: this.pitch || 1,
+					pitch: this.#track().stepAt(this.position),
 					n: this.count
 				})
 			);
@@ -308,6 +334,10 @@ export class StageController {
 			return 'y';
 		}
 		return 'tap';
+	}
+
+	#track(): StripTrack {
+		return new StripTrack(this.steps, this.pitch);
 	}
 
 	/** Abandons a drag (pointercancel): back to where it was going. */
@@ -371,6 +401,7 @@ export class StageController {
 		delete this.titles[uri];
 		delete this.sizings[uri];
 		delete this.backgrounds[uri];
+		delete this.described[uri];
 		for (const item of this.items) if (item.uri === uri) this.retry(item.key);
 	}
 
@@ -445,12 +476,7 @@ export class StageController {
 				const host = this.#host();
 				if (!host) return void this.#teardown(key);
 				entry.tile = tile;
-				const name = tile.manifest?.name;
-				if (name && !this.titles[uri]) this.titles[uri] = name;
-				const sizing = tile.manifest?.sizing;
-				if (sizing && !this.sizings[uri]) this.sizings[uri] = sizing;
-				const background = tile.manifest?.background_color;
-				if (typeof background === 'string' && !this.backgrounds[uri]) this.backgrounds[uri] = background;
+				this.#remember(uri, tile);
 				this.#observe(uri, tile);
 				const signal = entry.ac.signal;
 				tile.addEventListener('load', () => (this.states[key] = LIVE), { signal });

@@ -35,6 +35,30 @@ describe('validatePage', () => {
 		expect(out.keep).toBeUndefined();
 	});
 
+	it('keeps a card width it knows', () => {
+		const out = validatePage(page({ tiles: [{ id: 'a', uri: tileUri('1'), cardWidth: 'portrait', addedAt: T }] }))!;
+		expect(out.page.tiles[0].cardWidth).toBe('portrait');
+		expect(out.keep).toBeUndefined();
+	});
+
+	it('keeps a card width it does not know as a field to write back', () => {
+		const out = validatePage(page({ tiles: [{ id: 'a', uri: tileUri('1'), cardWidth: 'square', addedAt: T }] }))!;
+		expect(out.page.tiles[0]).not.toHaveProperty('cardWidth');
+		expect(out.keep?.refFields.a).toEqual({ cardWidth: 'square' });
+	});
+
+	it('drops a card width that is not a string', () => {
+		const out = validatePage(page({ tiles: [{ id: 'a', uri: tileUri('1'), cardWidth: 2, addedAt: T }] }))!;
+		expect(out.page.tiles[0]).not.toHaveProperty('cardWidth');
+		expect(out.keep).toBeUndefined();
+	});
+
+	it('no longer knows the Fit view: it is kept to write back, and the tile fills its card', () => {
+		const out = validatePage(page({ tiles: [{ id: 'a', uri: tileUri('1'), view: 'fit', addedAt: T }] }))!;
+		expect(out.page.tiles[0]).not.toHaveProperty('view');
+		expect(out.keep?.refFields.a).toEqual({ view: 'fit' });
+	});
+
 	it('returns null when name is missing or not a string', () => {
 		expect(validatePage(page({ name: undefined }))).toBeNull();
 		expect(validatePage(page({ name: 42 }))).toBeNull();

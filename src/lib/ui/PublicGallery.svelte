@@ -6,15 +6,13 @@
 	import { GalleryStore } from '#lib/gallery/store.svelte.js';
 	import AppShell from './AppShell.svelte';
 	import GallerySkeleton from './GallerySkeleton.svelte';
-	import GalleryView, { type ViewChoice } from './GalleryView.svelte';
-	import TileViewToggle from './TileViewToggle.svelte';
+	import GalleryView from './GalleryView.svelte';
 
 	let { actorParam, pageRkey }: { actorParam: string; pageRkey?: string } = $props();
 
 	let actor = $state<Actor | null>(null);
 	let store = $state<GalleryStore | null>(null);
 	let notFound = $state(false);
-	let viewChoice = $state<ViewChoice | null>(null);
 
 	$effect(() => {
 		const wanted = actorFromParam(actorParam);
@@ -44,11 +42,7 @@
 
 <svelte:head><title>{name}’s tiles · Tessera</title></svelte:head>
 
-{#snippet actions()}
-	{#if viewChoice}<TileViewToggle choice={viewChoice} />{/if}
-{/snippet}
-
-<AppShell title="{name}’s tiles" {actions}>
+<AppShell title="{name}’s tiles">
 	{#if notFound}
 		<p class="status" role="alert">We couldn’t find that gallery.</p>
 	{:else if store?.loadError}
@@ -59,7 +53,6 @@
 			editable={false}
 			initialPage={pageRkey}
 			onOpenDirectory={() => goto('/directory')}
-			onViewChoice={(choice) => (viewChoice = choice)}
 		/>
 	{:else}
 		<GallerySkeleton label="Loading {name}’s tiles" />
