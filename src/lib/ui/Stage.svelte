@@ -222,7 +222,8 @@
 	function attach(tile: StageTile, frame: HTMLIFrameElement, item: StageItem) {
 		const t = tile as unknown as Tile;
 		const key = item.key;
-		const placement = placementOf(item);
+		// The item as it is now, not as it was when the tile started: its view may have changed while it loaded.
+		const placement = placementOf(stage.items.find((it) => it.key === key) ?? item);
 		const control = tileSize(t, frame, {
 			width: 'tile',
 			limits: placement.limits,
@@ -370,6 +371,8 @@
 
 	function onwheel(e: WheelEvent) {
 		if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+		// Over the running tile's card (its fill and scroll bars too), a sideways swipe scrolls the card.
+		if ((e.target as Element | null)?.closest?.('.frame-wrap:not([inert])')) return;
 		e.preventDefault();
 		const px = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaMode === 2 ? e.deltaX * width : e.deltaX;
 		stage.wheel(px, 0, e.timeStamp);
@@ -400,17 +403,19 @@
 		stage.destroy();
 	});
 
-	/** How much of the current tile's colour the stage behind the cards takes: a soft tint (issue #5). */
+	/** How much of the current tile's colour the stage behind the cards takes: a soft tint of the page (issue #5). */
 	const TINT = 14;
 	/** The stage's tint: the current tile's colour, blending into the next one's as you swipe. */
 	const tint = $derived.by(() => {
 		const pos = Math.min(Math.max(stage.position, 0), Math.max(stage.count - 1, 0));
 		const k = Math.floor(pos);
 		const t = pos - k;
-		const a = tintOf(stage.items[k]) ?? 'var(--surface)';
-		const b = tintOf(stage.items[k + 1]) ?? 'var(--surface)';
+		const [ca, cb] = [tintOf(stage.items[k]), tintOf(stage.items[k + 1])];
+		if (!ca && (!cb || t < 0.001)) return 'var(--paper)';
+		const a = ca ?? 'var(--paper)';
+		const b = cb ?? 'var(--paper)';
 		const colour = t < 0.001 || a === b ? a : `color-mix(in oklab, ${a} ${Math.round((1 - t) * 1000) / 10}%, ${b})`;
-		return `color-mix(in oklab, var(--surface) ${100 - TINT}%, ${colour})`;
+		return `color-mix(in oklab, var(--paper) ${100 - TINT}%, ${colour})`;
 	});
 
 	const slotTransform = (l: SlotLayout) =>

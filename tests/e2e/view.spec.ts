@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { ALICE, BOB, type MockActor, type MockAtNetwork } from './support/network';
 import { useTestSession } from './support/test-session';
-import { PLAIN, SMALL, publishTile, seedGallery } from './support/tiles';
+import { PLAIN, SMALL, publishTile, seedGallery, serveDirectory } from './support/tiles';
 
 const HOME = '3home00000001';
 const PAGE = 'host.renderg.tessera.page';
@@ -60,6 +60,38 @@ test('the owner shows a tile at its actual size, and it stays that way', async (
 	await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
 	await expect.poll(() => frameWidth(page, 0)).toBe(card);
 	await expect.poll(() => savedViews(net, ALICE)).toEqual([undefined, undefined]);
+});
+
+test('a view chosen while the tile is still starting is the one it runs at', async ({ page, net, context }) => {
+	// The directory knows the tile's size, so the toggle shows before the tile has started.
+	serveDirectory(net, [
+		{ actor: BOB, tile: SMALL },
+		{ actor: BOB, tile: PLAIN }
+	]);
+	let release = () => {};
+	const held = new Promise<void>((r) => (release = r));
+	await context.route(/com\.atproto\.repo\.getRecord.*collection=ing\.dasl\.masl/, async (route) => {
+		await held;
+		await route.fallback();
+	});
+	await seed(net, ALICE);
+	await useTestSession(page, ALICE);
+	await page.goto('/');
+	await expect(slot(page, 0)).toHaveAttribute('data-state', 'loading');
+	await toggle(page).click();
+	await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+	release();
+	await liveAt(page, 0);
+	await expect.poll(() => frameWidth(page, 0)).toBe(560);
+});
+
+test('an owner who can’t save is offered no view to change', async ({ page, net, context }) => {
+	await openOwn(page, net);
+	await expect(toggle(page)).toBeVisible();
+	await context.setOffline(true);
+	await expect(toggle(page)).toHaveCount(0);
+	await context.setOffline(false);
+	await expect(toggle(page)).toBeVisible();
 });
 
 test('a tile that declares no size has no view to choose', async ({ page, net }) => {

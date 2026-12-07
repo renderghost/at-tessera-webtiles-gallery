@@ -46,6 +46,15 @@ export const SMALL: FixtureTile = {
 	backgroundColor: '#1d1a16'
 };
 
+/** A tile designed tiny: at its own size it leaves fill all round it, even on a phone. */
+export const TINY: FixtureTile = {
+	rkey: '3tinyfixed001',
+	name: 'Tiny Fixed',
+	html: doc('Tiny Fixed', '<p id="tiny">Tiny</p>'),
+	sizing: { width: 240, height: 180 },
+	backgroundColor: '#2a4d3e'
+};
+
 /** A tile designed tall: fills the card, or shows at its own size, the card scrolling. */
 export const TALL: FixtureTile = {
 	rkey: '3tallfixed001',

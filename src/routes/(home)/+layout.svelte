@@ -158,7 +158,8 @@
 </script>
 
 {#snippet galleryActions()}
-	{#if viewChoice && !directoryOpen}<TileViewToggle choice={viewChoice} />{/if}
+	<!-- The owner's choice is saved, so like every change it's offered only while it can be. -->
+	{#if viewChoice && canEdit && !directoryOpen}<TileViewToggle choice={viewChoice} />{/if}
 	{#if canEdit && !directoryOpen}
 		<EditModeToggle bind:editing />
 		<button type="button" class="header-btn" onclick={() => (organising = true)}>

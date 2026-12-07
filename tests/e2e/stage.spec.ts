@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { ALICE, BOB, type MockAtNetwork } from './support/network';
 import { useTestSession } from './support/test-session';
-import { COUNTER, GRANTED, LINKER, PLAIN, SMALL, TALL, WIDE, publishTile, seedGallery, tileFrame, tileUri, type FixtureTile } from './support/tiles';
+import { COUNTER, GRANTED, LINKER, PLAIN, SMALL, TALL, TINY, WIDE, publishTile, seedGallery, tileFrame, tileUri, type FixtureTile } from './support/tiles';
 
 const HOME = '3home00000001';
 
@@ -131,6 +131,17 @@ test.describe('on a tall screen', () => {
 	});
 });
 
+test('behind a tile with no colour the stage is the page’s own; behind one with a colour, a tint of it', async ({ page, net }) => {
+	await openGallery(page, net, [PLAIN, SMALL]);
+	await liveAt(page, 0);
+	const paper = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+	await expect(stage(page)).toHaveCSS('background-color', paper);
+	await focusTessera(page);
+	await page.keyboard.press('ArrowRight');
+	await liveAt(page, 1);
+	await expect(stage(page)).not.toHaveCSS('background-color', paper);
+});
+
 test('a loading tile shows its colour, name and a spinner on the card', async ({ page, net }) => {
 	await openGallery(page, net, [SMALL, PLAIN]);
 	const card = slot(page, key(0)).locator('.card');
@@ -199,12 +210,12 @@ test.describe('Actual size', () => {
 	});
 
 	test('a drag across the fill around the tile is the tile’s: it changes neither tile nor page', async ({ page, net }) => {
-		await openActual(page, net, SMALL);
+		await openActual(page, net, TINY);
 		const card = await box(slot(page, key(0)));
 		const frame = await box(frameOf(page, key(0)));
 		const x = card.x + card.width / 2;
 		const below = card.y + card.height - 8;
-		test.skip(below < frame.y + frame.height + 4, 'the tile fills this card: no fill to drag on');
+		expect(below).toBeGreaterThan(frame.y + frame.height + 4);
 		// Up asks for the next page (Games); left for the next tile.
 		await page.mouse.move(x, below);
 		await page.mouse.down();
@@ -212,6 +223,20 @@ test.describe('Actual size', () => {
 		await page.mouse.up();
 		await arriveAt(page, 0);
 		await expect(stage(page)).toHaveAttribute('aria-label', 'Home tiles');
+	});
+
+	test('a sideways swipe over the card scrolls the card, not the stage', async ({ page, net }, info) => {
+		test.skip(info.project.name !== 'desktop', 'a trackpad’s two-finger swipe');
+		await openActual(page, net, WIDE);
+		const card = await box(slot(page, key(0)));
+		const frame = await box(frameOf(page, key(0)));
+		const window = windowOf(page, key(0));
+		// Over the fill above the tile: inside the card, outside the tile's own frame.
+		await page.mouse.move(card.x + card.width / 2, (card.y + frame.y) / 2);
+		await page.mouse.wheel(300, 0);
+		await expect.poll(() => window.evaluate((v) => v.scrollLeft)).toBeGreaterThan(0);
+		await page.waitForTimeout(400);
+		await arriveAt(page, 0);
 	});
 
 	test('a tile that declares no size fills the card', async ({ page, net }) => {
