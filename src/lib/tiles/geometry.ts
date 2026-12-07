@@ -64,9 +64,13 @@ export function gapFor(zone: Zone): number {
 	return zone.compact ? 12 : 24;
 }
 
+/** The bar along the top of every card: the tile's icon and name, and the owner's switches (issue #7). */
+export const CARD_BAR = 44;
+
 /**
- * The card every tile on the stage sits in (issue #5): the safe zone less a gap each side, so each
- * neighbour shows its full gutter (6% of the width, at least 48 px; 20 px compact) beyond the gap.
+ * The most room a card has (issues #5, #7): the safe zone less a gap each side, so a full-width card's
+ * neighbours show their full gutter (6% of the width, at least 48 px; 20 px compact) beyond the gap. Every card
+ * is this tall; its width follows its tile.
  */
 export function cardFor(zone: Zone): Size {
 	return { width: Math.max(1, zone.width - 2 * gapFor(zone)), height: Math.max(1, zone.height) };
@@ -130,4 +134,9 @@ export function layoutStrip(boxes: Size[], position: number, zone: Zone): SlotLa
 		scale: finite(scales[i], NEIGHBOUR_SCALE),
 		distance: Math.abs(i - pos)
 	}));
+}
+
+/** True when any part of a slot is on a stage this wide, or within `margin` of it. */
+export function onStage(slot: SlotLayout, stageWidth: number, margin = 0): boolean {
+	return slot.x + slot.width / 2 > -margin && slot.x - slot.width / 2 < stageWidth + margin;
 }

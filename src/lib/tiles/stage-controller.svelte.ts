@@ -3,7 +3,7 @@
  * tiles are live, and what each slot shows. The view (Stage.svelte) draws it.
  */
 import type { MaslSizing } from '@dasl/tile-lexicon';
-import type { TileView } from '../gallery/schema';
+import type { CardWidth, TileView } from '../gallery/schema';
 import type { DirectoryTile } from '../directory/types';
 import type { FrameHost } from './frame-host';
 import type { Size } from './geometry';
@@ -28,8 +28,10 @@ export interface StageItem {
 	emoji?: string;
 	preview: DirectoryTile | null;
 	sizing?: MaslSizing;
-	/** How it's shown on its card (issue #5): absent means Fill. */
+	/** Its height on its card (issues #5, #7): absent means Fill. */
 	view?: TileView;
+	/** Its card's width (issue #7): absent means the default for its kind. */
+	cardWidth?: CardWidth;
 }
 
 /** What the stage needs of a loaded tile (a `Tile` from @dasl/tile-loader). */
@@ -105,7 +107,7 @@ export class StageController {
 	titles = $state<Record<string, string>>({});
 	/** Sizing from running tiles' manifests. */
 	sizings = $state<Record<string, MaslSizing>>({});
-	/** Background colours from running tiles' manifests, unchecked: for the bands around them (§6.1). */
+	/** Background colours from running tiles' manifests, unchecked: for the cards' fill and the stage's tint. */
 	backgrounds = $state<Record<string, string>>({});
 	/** Bumped whenever a frame is mounted or unmounted, so the view re-places frames. */
 	mounts = $state(0);

@@ -206,9 +206,11 @@ If a referenced record no longer exists, the slot shows "This tile is no longer 
 
 ## 6. Carousel and stage design
 
-### 6.1 Layout (decided: one card for every tile)
+### 6.1 Layout (decided: full-height cards whose width follows the tile)
 
-**Revised 7 Dec** (design in [issue #5](https://github.com/renderghost/at-tessera-webtiles-gallery/issues/5)): the stage zoom, full-height boxes, 90% neighbours and coloured bands are gone. 24 real directory tiles, tested both ways on a phone and a laptop, read better offered the room and run at 1× than run at their declared size and scaled.
+**Revised 7 Dec** (design in [issue #5](https://github.com/renderghost/at-tessera-webtiles-gallery/issues/5)): the stage zoom, 90% neighbours and coloured bands are gone. 24 real directory tiles, tested both ways on a phone and a laptop, read better offered the room and run at 1× than run at their declared size and scaled.
+
+**Revised again 7 Dec** (design in [issue #7](https://github.com/renderghost/at-tessera-webtiles-gallery/issues/7)): one card for every tile left a narrow tile (Beat Post, 400 × 1480) in a full-width card with empty space either side. Each card's width now follows its tile, and each card has a bar.
 
 **Safe zone.** The stage area is the viewport minus:
 - the rail or bottom bar
@@ -217,16 +219,20 @@ If a referenced record no longer exists, the slot shows "This tile is no longer 
 
 What remains is the safe zone, **W** wide and **H** tall.
 
-**The card.** Every tile on a stage sits in one card: the safe zone less one gap each side (24 px on desktop, 12 px on phones), **H** tall. The card's size and centre never change as you move between tiles. The `+` card is the same card.
+**The card.** Every card is **H** tall, centred on the same line: a 44 px bar along the top, the tile beneath it. Its width is at most the safe zone less one gap each side (24 px on desktop, 12 px on phones), and at least 160 px. The `+` card takes the full width.
 
-**Neighbours** are the same size as the current card, dimmed, and take no input.
+**Neighbours** sit one gap away, so more of them show beside a narrow card. They are dimmed and take no input; every card any part of which is on the stage is drawn.
 
-**Views.** Each tile entry on a page can carry a `view` (§7):
-- **Fill** (absent, the default): the tile is offered the card's size and runs at 1×. A tile with a declared min/max range is offered the card clamped to it: smaller sits centred in its fill, larger scrolls in the card.
-- **Actual size** (`"actual"`, only for a tile that declares a size): it runs at its declared size, 1×, centred; the card scrolls on any axis the tile is bigger.
-- **Fit** (`"fit"`, later): its declared size, scaled to show whole. It waits on the loader measuring a frame's own size, not its size on screen; until then it shows as Actual size.
+**Width** (`cardWidth`, §7):
+- A tile that declares a size: **Snap** (absent, the default) makes the card the tile's declared width; **Full width** (`"full"`) the widest card.
+- A tile that doesn't: **Full width** (absent, the default), **Landscape** (`"landscape"`, 4:3 of the card's height under the bar) or **Portrait** (`"portrait"`, 3:4).
+- A width the tile doesn't offer (Landscape on a tile that declares a size) shows as its default. A card wider than the stage allows is held to it.
 
-The owner's choice is saved with the page. A visitor can switch a tile for themselves; that isn't saved. The switch is the **Actual size** toggle in the header (current tile only, shown when it declares a size), and **Actual size** / **Fill the card** in the tile menu.
+**Height** (`view`, §7; only for a tile that declares a size):
+- **Fill** (absent, the default): the tile is offered its card under the bar, kept within any declared min/max range, and runs at 1×. Long content scrolls inside the tile.
+- **Actual size** (`"actual"`): it runs at its declared size, 1×. Shorter than the card, it sits centred on its fill; taller, the card scrolls, and a snapped card is widened by the browser's scroll bar so it doesn't cover the tile. Wider than its card (a phone), the card scrolls sideways.
+
+**The bar** is Tessera's, not the tile's: a drag that starts on it moves between tiles. It shows the tile's icon and name. The owner, while they can save, also gets the width and height switches and ⋯ (the tile menu). On a phone, or a card narrower than 340 px, the switches are only in ⋯; the tile menu always has them, as choices with the chosen ones checked. Visitors see the icon and name only; nothing they do is saved, and they have nothing to switch. A choice equal to the tile's default is saved as no value.
 
 **Behind the tile** (while it loads, around an Actual-size tile, and behind a transparent one): its declared background colour; else its screenshot, blurred; else the surface.
 
@@ -261,7 +267,7 @@ The owner's choice is saved with the page. A visitor can switch a tile for thems
 
 - Every view goes through `tileSize(tile, frame, { width: 'tile', limits, apply })` from `@dasl/tile-loader/size`, with the size **locked**: `limits` min = max = the size the view runs at (§6.1), then `request` that size. The tile is told its real size, and its own resize requests get the same answer, so nothing jumps and the loader raises no false click shield.
 - On a resize or rotation the card changes, and every live tile is offered its new size.
-- Nothing is scaled. Browsers lay text out sharply at 1×, and the loader measures a scaled frame as drawn (see Fit, §6.1).
+- Nothing is scaled. Browsers lay text out sharply at 1×, and the loader measures a scaled frame as drawn, so a scaled tile would be told the wrong size and guarded against clicks. (A scaled **Fit** view was considered and dropped, issue #7.)
 - **Where a preview's shape comes from:** the manifest's `sizing`, else the `sizes` of its first screenshot, else the card's own shape.
 
 ### 6.4 Live frames, previews and the pool (decided: keep last 3 alive)
@@ -272,7 +278,7 @@ The owner's choice is saved with the page. A visitor can switch a tile for thems
   - Reordering tiles or pages never closes a frame.
 - **Slots that aren't current:**
   - A neighbour slot with a live frame shows that frame in its card, dimmed, under a transparent shield, so taps go to Tessera and not the tile.
-  - Other slots show a **loading card**: the tile's fill (§6.1), its first screenshot with the closest aspect ratio at its own shape, its name and icon, and a spinner while it starts.
+  - Other slots show a **loading card**: its bar with the tile's name and icon, then the tile's fill (§6.1), its first screenshot with the closest aspect ratio at its own shape, and a spinner while it starts.
 - **Starting a tile:** a tile starts when it settles in the centre. The preview stays up until the loader's `load` event, then cross-fades to the frame.
 - **Error states,** shown in the slot with a recovery action:
   - `timeout`: retry
@@ -310,7 +316,8 @@ host.renderg.tessera.page      key: tid
   uri:     at-uri             // at://<did>/ing.dasl.masl/<rkey>  (DID, never handle)
   label?:  string             // rename override, maxGraphemes 64
   emoji?:  string             // icon override, maxGraphemes 1
-  view?:   string             // how it sits on its card (§6.1): absent/"fill", "actual", "fit"; others kept as found
+  view?:   string             // its height on its card (§6.1): absent/"fill", "actual"; others (an old "fit") kept as found
+  cardWidth?: string          // its card's width (§6.1): "full", "snap", "landscape", "portrait"; absent: its default; others kept as found
   addedAt: datetime
 }
 ```

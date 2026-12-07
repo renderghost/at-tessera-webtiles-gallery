@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { ALICE, BOB, type MockAtNetwork } from './support/network';
 import { useTestSession } from './support/test-session';
-import { COUNTER, GRANTED, LINKER, PLAIN, SMALL, TALL, TINY, WIDE, publishTile, seedGallery, tileFrame, tileUri, type FixtureTile } from './support/tiles';
+import { COUNTER, GRANTED, LINKER, PLAIN, SMALL, TALL, TINY, WIDE, publishTile, seedGallery, serveDirectory, tileFrame, tileUri, type FixtureTile } from './support/tiles';
 
 const HOME = '3home00000001';
 
@@ -21,6 +21,8 @@ const key = (i: number) => `${HOME}-e${i}`;
 const frameOf = (page: Page, k: string) => page.locator(`.frame-wrap[data-key="${k}"] iframe`);
 const wrapOf = (page: Page, k: string) => page.locator(`.frame-wrap[data-key="${k}"]`);
 const windowOf = (page: Page, k: string) => page.locator(`.frame-wrap[data-key="${k}"] .frame-view`);
+/** The bar along the top of every card (issue #7). */
+const BAR = 44;
 
 interface Box {
 	x: number;
@@ -28,6 +30,8 @@ interface Box {
 	width: number;
 	height: number;
 }
+/** The card under its bar: where the tile's window is. */
+const under = (card: Box): Box => ({ x: card.x, y: card.y + BAR, width: card.width, height: card.height - BAR });
 /** Within a pixel or two: layout is sub-pixel. */
 const near = (a: number, b: number, what = '') => expect(Math.abs(a - b), `${what} ${a} vs ${b}`).toBeLessThan(2);
 const sameBox = (a: Box, b: Box) => {
@@ -61,36 +65,58 @@ test('centre tile runs', async ({ page, net }) => {
 	await expect(counter.locator('#count')).toHaveText('1');
 });
 
-test('every tile sits in the same card; neighbours are the same size, dimmed', async ({ page, net }) => {
+test('every card is as tall as the stage, on one line; its width follows its tile; neighbours are dimmed', async ({ page, net }) => {
 	await openGallery(page, net, [COUNTER, WIDE, SMALL, TALL]);
 	await liveAt(page, 0);
 	const card = await box(slot(page, key(0)));
 	const area = await box(stage(page));
-	// All the room between the peeks, centred.
+	// A tile that declares no size takes all the room between the peeks, centred.
 	expect(card.x).toBeGreaterThan(area.x);
 	near(card.x - area.x, area.x + area.width - (card.x + card.width), 'peeks');
+	// Snapped to its width: the stage's when it is wider (Wide Banner, and Small Fixed on a phone).
+	const widths = [card.width, card.width, Math.min(560, card.width), Math.min(400, card.width)];
 	for (const i of [1, 2, 3]) {
 		await focusTessera(page);
 		await page.keyboard.press('ArrowRight');
 		await liveAt(page, i);
-		sameBox(await box(slot(page, key(i))), card);
+		const now = await box(slot(page, key(i)));
+		near(now.width, widths[i], `card ${i} width`);
+		near(now.height, card.height, 'height');
+		near(now.y, card.y, 'top');
+		near(now.x + now.width / 2, card.x + card.width / 2, 'centred');
+		// The one before sits a gap away.
 		const before = await box(slot(page, key(i - 1)));
-		near(before.width, card.width, 'neighbour width');
-		near(before.height, card.height, 'neighbour height');
-		near(before.y, card.y, 'neighbour top');
+		near(now.x - (before.x + before.width), area.width <= 640 ? 12 : 24, 'gap');
 		await expect(wrapOf(page, key(i))).toHaveCSS('opacity', '1');
 		await expect(wrapOf(page, key(i - 1))).toHaveCSS('opacity', '0.72');
 	}
 });
 
-/** Fill, the default (issue #5): every tile is offered the card and runs at 1×, whatever size it declares. */
+test.describe('beside narrow cards', () => {
+	test.use({ viewport: { width: 1800, height: 900 } });
+
+	test('every card any of which is on the stage is drawn, however far along; one well off it is not', async ({ page, net }, info) => {
+		test.skip(info.project.name !== 'desktop', 'room for several cards');
+		const tiles = Array.from({ length: 7 }, (_, i) => ({ ...TINY, rkey: `3tinycopy000${i}` }));
+		// Listed, so every card knows its tile's size before the tile starts.
+		serveDirectory(net, tiles.map((tile) => ({ actor: BOB, tile })));
+		await openGallery(page, net, tiles);
+		await arriveAt(page, 0);
+		const area = await box(stage(page));
+		const third = await box(slot(page, key(3)));
+		expect(third.x).toBeLessThan(area.x + area.width);
+		await expect(slot(page, key(6))).toHaveCount(0);
+	});
+});
+
+/** Fill, the default (issues #5, #7): every tile is offered its card under the bar and runs at 1×. */
 function fillTests() {
 	for (const tile of [WIDE, SMALL, TALL, PLAIN]) {
-		test(`${tile.name} fills the card`, async ({ page, net }) => {
+		test(`${tile.name} fills its card under the bar`, async ({ page, net }) => {
 			await openGallery(page, net, [tile, COUNTER]);
 			await liveAt(page, 0);
 			const card = await box(slot(page, key(0)));
-			sameBox(await box(frameOf(page, key(0))), card);
+			sameBox(await box(frameOf(page, key(0))), under(card));
 			// Nothing to scroll in the card, and no guard: the tile runs at the size it was told.
 			const window = windowOf(page, key(0));
 			expect(await window.evaluate((v) => v.scrollHeight <= v.clientHeight + 1 && v.scrollWidth <= v.clientWidth + 1)).toBe(true);
@@ -98,7 +124,7 @@ function fillTests() {
 		});
 	}
 
-	test('a tile is told the card’s size', async ({ page, net }) => {
+	test('a tile is told the size of its card under the bar', async ({ page, net }) => {
 		await openGallery(page, net, [GRANTED, PLAIN]);
 		await liveAt(page, 0);
 		const card = await box(slot(page, key(0)));
@@ -106,7 +132,7 @@ function fillTests() {
 		await expect.poll(() => frame.locator('#granted').textContent()).toBe(await frame.locator('body').evaluate(() => `${innerWidth}x${innerHeight}`));
 		const [w, h] = await frame.locator('body').evaluate(() => [innerWidth, innerHeight]);
 		near(w, card.width, 'told width');
-		near(h, card.height, 'told height');
+		near(h, card.height - BAR, 'told height');
 	});
 }
 
@@ -142,12 +168,13 @@ test('behind a tile with no colour the stage is the page’s own; behind one wit
 	await expect(stage(page)).not.toHaveCSS('background-color', paper);
 });
 
-test('a loading tile shows its colour, name and a spinner on the card', async ({ page, net }) => {
+test('a loading tile shows its colour, its name in the bar and a spinner on the card', async ({ page, net }) => {
 	await openGallery(page, net, [SMALL, PLAIN]);
 	const card = slot(page, key(0)).locator('.card');
 	await expect(card).toHaveAttribute('data-fill', 'colour');
 	await expect(card).toHaveCSS('background-color', 'rgb(29, 26, 22)');
-	await expect(card.locator('.name')).toHaveText('Small Fixed');
+	await expect(card.getByTestId('card-bar')).toContainText('Small Fixed');
+	await expect(card.getByRole('img', { name: 'Starting Small Fixed' })).toBeVisible();
 	await liveAt(page, 0);
 	await expect(card.locator('.loading')).toHaveCount(0);
 });
@@ -173,10 +200,11 @@ test.describe('Actual size', () => {
 		near(frame.width, 560, 'width');
 		near(frame.height, 400, 'height');
 		const window = windowOf(page, key(0));
-		if (card.width >= 560) near(frame.x + frame.width / 2, card.x + card.width / 2, 'centre x');
+		if (card.width >= 560) near(card.width, 560, 'snapped');
 		// Narrower than the tile (a phone): the card scrolls across instead.
 		else expect(await window.evaluate((v) => v.scrollWidth > v.clientWidth + 1)).toBe(true);
-		near(frame.y + frame.height / 2, card.y + card.height / 2, 'centre y');
+		const tile = under(card);
+		near(frame.y + frame.height / 2, tile.y + tile.height / 2, 'centre y');
 		await expect(slot(page, key(0)).locator('.card')).toHaveCSS('background-color', 'rgb(29, 26, 22)');
 	});
 
@@ -185,7 +213,7 @@ test.describe('Actual size', () => {
 		const card = await box(slot(page, key(0)));
 		const frame = await box(frameOf(page, key(0)));
 		near(frame.height, 1336, 'height');
-		near(frame.y, card.y, 'top');
+		near(frame.y, card.y + BAR, 'top, under the bar');
 		const window = windowOf(page, key(0));
 		expect(await window.evaluate((v) => v.scrollHeight > v.clientHeight + 1)).toBe(true);
 		await expect(page.locator('.tile-shield')).toHaveCount(0);
@@ -231,8 +259,8 @@ test.describe('Actual size', () => {
 		const card = await box(slot(page, key(0)));
 		const frame = await box(frameOf(page, key(0)));
 		const window = windowOf(page, key(0));
-		// Over the fill above the tile: inside the card, outside the tile's own frame.
-		await page.mouse.move(card.x + card.width / 2, (card.y + frame.y) / 2);
+		// Over the fill above the tile: inside the card under its bar, outside the tile's own frame.
+		await page.mouse.move(card.x + card.width / 2, (card.y + BAR + frame.y) / 2);
 		await page.mouse.wheel(300, 0);
 		await expect.poll(() => window.evaluate((v) => v.scrollLeft)).toBeGreaterThan(0);
 		await page.waitForTimeout(400);
@@ -241,7 +269,7 @@ test.describe('Actual size', () => {
 
 	test('a tile that declares no size fills the card', async ({ page, net }) => {
 		await openActual(page, net, PLAIN);
-		sameBox(await box(frameOf(page, key(0))), await box(slot(page, key(0))));
+		sameBox(await box(frameOf(page, key(0))), under(await box(slot(page, key(0)))));
 	});
 });
 

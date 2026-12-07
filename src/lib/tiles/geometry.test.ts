@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxFor, cardFor, gapFor, layoutStrip, safeZone, sanitiseAspect, type Size } from './geometry';
+import { boxFor, cardFor, gapFor, layoutStrip, onStage, safeZone, sanitiseAspect, type Size } from './geometry';
 
 const desktop = safeZone({ width: 1440, height: 900 }, { top: 56, right: 0, bottom: 0, left: 72 });
 const phone = safeZone({ width: 390, height: 844 }, { top: 0, right: 0, bottom: 0, left: 0 });
@@ -134,5 +134,23 @@ describe('layoutStrip', () => {
 		expect(one[0].x).toBeCloseTo(desktop.centreX + 0.5 * (boxes[0].width + gap));
 		const weird = layoutStrip([boxFor(NaN, desktop), boxFor(-1, desktop), boxFor(1e9, desktop)], NaN, desktop);
 		for (const s of weird) for (const v of Object.values(s)) expect(Number.isFinite(v)).toBe(true);
+	});
+});
+
+describe('onStage', () => {
+	const at = (x: number, width: number) => ({ index: 0, x, y: 0, width, height: 100, scale: 1, distance: 3 });
+
+	it('is true for a slot any part of which is on the stage', () => {
+		expect(onStage(at(500, 200), 1000)).toBe(true);
+		expect(onStage(at(-90, 200), 1000)).toBe(true);
+		expect(onStage(at(-110, 200), 1000)).toBe(false);
+		expect(onStage(at(1090, 200), 1000)).toBe(true);
+		expect(onStage(at(1110, 200), 1000)).toBe(false);
+	});
+
+	it('counts a margin either side', () => {
+		expect(onStage(at(-110, 200), 1000, 20)).toBe(true);
+		expect(onStage(at(1110, 200), 1000, 20)).toBe(true);
+		expect(onStage(at(-130, 200), 1000, 20)).toBe(false);
 	});
 });

@@ -157,6 +157,8 @@ export interface SeedPage {
 	tiles: string[];
 	/** Each tile's saved view, by its place on the page. */
 	views?: Record<number, string>;
+	/** Card widths by tile index (issue #7). */
+	widths?: Record<number, string>;
 }
 
 /** Writes a gallery with these pages straight into the owner's repo. */
@@ -167,7 +169,13 @@ export function seedGallery(net: MockAtNetwork, owner: MockActor, pages: SeedPag
 			$type: 'host.renderg.tessera.page',
 			name: p.name,
 			...(p.emoji ? { emoji: p.emoji } : {}),
-			tiles: p.tiles.map((uri, i) => ({ id: `${p.rkey}-e${i}`, uri, ...(p.views?.[i] ? { view: p.views[i] } : {}), addedAt: at })),
+			tiles: p.tiles.map((uri, i) => ({
+				id: `${p.rkey}-e${i}`,
+				uri,
+				...(p.views?.[i] ? { view: p.views[i] } : {}),
+				...(p.widths?.[i] ? { cardWidth: p.widths[i] } : {}),
+				addedAt: at
+			})),
 			createdAt: at,
 			updatedAt: at
 		});
