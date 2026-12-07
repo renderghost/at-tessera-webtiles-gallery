@@ -15,6 +15,7 @@ import {
 	renameTile,
 	setPageEmoji,
 	setTileEmoji,
+	setTileView,
 	touch
 } from './ops';
 import type { GalleryRecord, PageRecord } from './schema';
@@ -152,6 +153,17 @@ describe('ops', () => {
 		expect(pageOf(cleared, 'p1')!.tiles[0]).not.toHaveProperty('label');
 		const blank = renameTile('p1', 'a', '   ')(named);
 		expect(pageOf(blank, 'p1')!.tiles[0]).not.toHaveProperty('label');
+	});
+
+	it('setTileView saves Actual size and clears back to Fill', () => {
+		const g = fixture();
+		const actual = setTileView('p1', 'a', 'actual')(g);
+		expect(pageOf(actual, 'p1')!.tiles[0].view).toBe('actual');
+		expect(setTileView('p1', 'a', 'actual')(actual)).toBe(actual);
+		expect(pageOf(setTileView('p1', 'a', 'fill')(actual), 'p1')!.tiles[0]).not.toHaveProperty('view');
+		expect(pageOf(setTileView('p1', 'a', undefined)(actual), 'p1')!.tiles[0]).not.toHaveProperty('view');
+		expect(setTileView('p1', 'a', 'fill')(g)).toBe(g);
+		expect(setTileView('p1', 'missing', 'actual')(g)).toBe(g);
 	});
 
 	it('setTileEmoji sets and clears an override, ignoring more than one grapheme', () => {

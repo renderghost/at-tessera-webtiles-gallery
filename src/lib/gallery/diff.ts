@@ -16,6 +16,7 @@ export function pageRecord(p: Page): PageRecord {
 		const ref: TileRefRecord = { ...t.extra, id: t.id, uri: t.uri, addedAt: t.addedAt };
 		if (t.label !== undefined) ref.label = t.label;
 		if (t.emoji !== undefined) ref.emoji = t.emoji;
+		if (t.view !== undefined) ref.view = t.view;
 		return ref;
 	});
 	// Refs the view hides go back after the ones it shows: written as they were read.

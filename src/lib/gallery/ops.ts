@@ -1,5 +1,5 @@
 /** Pure gallery operations. Each returns a new gallery (or the same one, when nothing changes). */
-import { MAX_TILES, cleanEmoji, cleanName } from './schema';
+import { MAX_TILES, cleanEmoji, cleanName, type TileView } from './schema';
 import type { Gallery, Page, TileEntry } from './model';
 
 export type GalleryOp = (g: Gallery) => Gallery;
@@ -90,6 +90,12 @@ export const setTileEmoji =
 		if (emoji !== undefined && cleanEmoji(emoji) === undefined) return g;
 		return withTile(g, pageRkey, entryId, (t) => setOptional(t, 'emoji', emoji));
 	};
+
+/** Saves how a tile is shown on its card. Fill is the default, so it's saved as no view at all. */
+export const setTileView =
+	(pageRkey: string, entryId: string, view: TileView | undefined): GalleryOp =>
+	(g) =>
+		withTile(g, pageRkey, entryId, (t) => setOptional(t, 'view', view === 'fill' ? undefined : view));
 
 /** Moves an entry to the end of another page; blocked (returns `g`) when the target already has the tile or is full. */
 export const moveTileToPage =
