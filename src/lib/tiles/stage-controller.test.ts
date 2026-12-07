@@ -96,6 +96,18 @@ describe('StageController', () => {
 		expect(stage.position).toBe(1);
 	});
 
+	it('a drag follows the finger across steps of different lengths', () => {
+		const { stage } = setup(3);
+		stage.goTo(1, { animate: false });
+		// From a 400 px card back to another 400 px card is 424 px; on to a full-width card, 802 px.
+		stage.steps = [424, 802];
+		stage.dragStart(500, 300, 0);
+		for (let i = 1; i <= 10; i++) stage.dragMove(500 + 30 * i, 302, i * 120);
+		expect(stage.position).toBeCloseTo(1 - 300 / 424, 2);
+		stage.dragEnd(1200);
+		expect(stage.index).toBe(0);
+	});
+
 	it('a vertical drag asks for another page instead of moving', () => {
 		const { stage } = setup(5);
 		const onVertical = vi.fn();

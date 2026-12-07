@@ -7,7 +7,7 @@ import type { CardWidth, TileView } from '../gallery/schema';
 import type { DirectoryTile } from '../directory/types';
 import type { FrameHost } from './frame-host';
 import type { Size } from './geometry';
-import { DragTracker, WheelStepper, pickTarget, rubberBand } from './gestures';
+import { DragTracker, StripTrack, WheelStepper, pickTarget, rubberBand } from './gestures';
 import { LivePool } from './pool';
 import {
 	OFFLINE_STATE,
@@ -117,7 +117,9 @@ export class StageController {
 	updated = $state<Record<string, true>>({});
 	/** Slots after the items: the `+` card. */
 	trailing = $state(0);
-	/** Pixels between adjacent slot centres; the view keeps it current. */
+	/** Pixels from each slot's centre to the next's (they differ with card widths); the view keeps them current. */
+	steps: number[] = [];
+	/** The step to use with fewer than two slots. */
 	pitch = 600;
 	onVerticalSwipe: ((step: 1 | -1) => void) | undefined;
 
@@ -281,7 +283,9 @@ export class StageController {
 		this.#tracker.move(x, y, t);
 		this.#lastMoveT = t;
 		if (this.#tracker.axis() === 'x') {
-			this.position = rubberBand(this.#dragFrom - this.#tracker.dx / (this.pitch || 1), this.count);
+			// The point under the finger stays under it, whatever the widths of the cards it passes.
+			const track = this.#track();
+			this.position = rubberBand(track.toPosition(track.toPx(this.#dragFrom) - this.#tracker.dx), this.count);
 		}
 	}
 
@@ -297,7 +301,7 @@ export class StageController {
 					start: Math.round(this.#dragFrom),
 					position: this.position,
 					velocityX,
-					pitch: this.pitch || 1,
+					pitch: this.#track().stepAt(this.position),
 					n: this.count
 				})
 			);
@@ -310,6 +314,10 @@ export class StageController {
 			return 'y';
 		}
 		return 'tap';
+	}
+
+	#track(): StripTrack {
+		return new StripTrack(this.steps, this.pitch);
 	}
 
 	/** Abandons a drag (pointercancel): back to where it was going. */

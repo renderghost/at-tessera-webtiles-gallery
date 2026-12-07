@@ -119,7 +119,8 @@ export function layoutStrip(boxes: Size[], position: number, zone: Zone): SlotLa
 	if (pos < 0 || pos > n - 1) {
 		const end = pos < 0 ? 0 : n - 1;
 		const base = layoutAround(boxes, end, zone);
-		const endPitch = n > 1 ? base.xs[1] - base.xs[0] : pitch;
+		// The step at that end: cards of different widths are different distances apart.
+		const endPitch = n < 2 ? pitch : pos < 0 ? base.xs[1] - base.xs[0] : base.xs[n - 1] - base.xs[n - 2];
 		const over = pos - end;
 		xs = base.xs.map((x) => x - over * endPitch);
 		scales = base.scales;

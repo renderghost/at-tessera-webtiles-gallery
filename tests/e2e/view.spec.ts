@@ -176,6 +176,26 @@ test.describe('on a laptop', () => {
 		expect(looks(net, ALICE)).toEqual([{}, {}]);
 	});
 
+	test('moving on from a focused switch keeps the keyboard in the bar, on the new card', async ({ page, net }) => {
+		await openOwn(page, net);
+		await button(page, 0, 'Full width').focus();
+		await page.keyboard.press('ArrowRight');
+		await liveAt(page, 1);
+		await expect(button(page, 1, 'Full width')).toBeFocused();
+	});
+
+	test('a choice that leaves the card too narrow for its switches moves the keyboard to ⋯', async ({ page, net }) => {
+		const tiny = await publishTile(net, BOB, TINY);
+		seedGallery(net, ALICE, [{ rkey: HOME, name: 'Home', tiles: [tiny], widths: { 0: 'full' } }]);
+		await useTestSession(page, ALICE);
+		await page.goto('/');
+		await liveAt(page, 0);
+		await button(page, 0, 'Snap to tile').focus();
+		await page.keyboard.press('Enter');
+		await expect.poll(() => widthOf(page, 0)).toBeCloseTo(240, 0);
+		await expect(button(page, 0, 'Options for Tiny Fixed')).toBeFocused();
+	});
+
 	test('a drag that starts on the bar moves between tiles', async ({ page, net }) => {
 		await openOwn(page, net);
 		const own = await box(bar(page, 0));

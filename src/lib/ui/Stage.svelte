@@ -132,17 +132,38 @@
 		});
 	});
 
-	// Distance between slot centres at rest, for turning drags into positions.
+	// Distances between slot centres at rest, step by step, for turning drags into positions.
 	$effect(() => {
-		const i = stage.index;
-		const settled = layoutStrip(boxes, i, zone);
-		const other = settled[i + 1] ?? settled[i - 1];
-		stage.pitch = other && settled[i] ? Math.abs(other.x - settled[i].x) : zone.width;
+		const settled = layoutStrip(boxes, untrack(() => stage.index), zone);
+		stage.steps = settled.slice(1).map((l, i) => l.x - settled[i].x);
+		stage.pitch = zone.width;
 	});
 
 	$effect(() => {
 		const i = stage.index;
 		untrack(() => onIndexChange?.(i, stage.items[i]));
+	});
+
+	// Moving on from a focused control in a card's bar: the old bar goes inert, so the keyboard follows to the same
+	// control on the new card, else its ⋯, rather than falling back to the top of the page.
+	let carried: string | null | undefined;
+	$effect.pre(() => {
+		void stage.index;
+		const active = document.activeElement;
+		const inBar = active instanceof HTMLElement && !!root?.contains(active) && !!active.closest('[data-testid="card-bar"]');
+		carried = inBar ? active.getAttribute('aria-label') : undefined;
+	});
+	$effect(() => {
+		const i = stage.index;
+		const label = carried;
+		carried = undefined;
+		if (label === undefined) return;
+		untrack(() => {
+			const bar = root?.querySelector(`[data-slot="${i}"] [data-testid="card-bar"]:not([inert])`);
+			const buttons = [...(bar?.querySelectorAll('button') ?? [])];
+			const same = buttons.find((b) => b.getAttribute('aria-label') === label);
+			(same ?? buttons.find((b) => b.getAttribute('aria-haspopup') === 'menu'))?.focus();
+		});
 	});
 
 	// Offline (§10): tiles that aren't running wait for a connection, and start when it's back.

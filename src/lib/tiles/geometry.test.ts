@@ -123,9 +123,17 @@ describe('layoutStrip', () => {
 	it('rubber-bands past the end by shifting everything left', () => {
 		const last = boxes.length - 1;
 		const rest = layoutStrip(boxes, last, desktop);
-		const pitch = rest[1].x - rest[0].x;
+		const pitch = rest[last].x - rest[last - 1].x;
 		const pulled = layoutStrip(boxes, last + 0.5, desktop);
 		pulled.forEach((s, i) => expect(s.x).toBeCloseTo(rest[i].x - 0.5 * pitch));
+	});
+
+	it('rubber-bands past the end by the last step, cards of different widths', () => {
+		const mixed = [{ width: 400, height: 600 }, { width: 400, height: 600 }, { width: 1156, height: 600 }];
+		const rest = layoutStrip(mixed, 2, desktop);
+		const last = rest[2].x - rest[1].x;
+		const pulled = layoutStrip(mixed, 2.5, desktop);
+		pulled.forEach((s, i) => expect(s.x).toBeCloseTo(rest[i].x - 0.5 * last));
 	});
 
 	it('handles one slot and no slots, with no NaN anywhere', () => {

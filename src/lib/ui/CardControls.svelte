@@ -18,9 +18,23 @@
 		onMenu: (opener: HTMLElement) => void;
 	}
 	let { name, sized, width, view, switches, onWidth, onView, onMenu }: Props = $props();
+
+	let controls = $state<HTMLDivElement>();
+	let more = $state<HTMLButtonElement>();
+	// A choice can leave the card too narrow for its switches: the keyboard goes on to ⋯, not to the page.
+	let refocus = false;
+	$effect.pre(() => {
+		void switches;
+		const active = document.activeElement;
+		refocus = !!controls && controls.contains(active) && active !== more;
+	});
+	$effect(() => {
+		if (!switches && refocus && !controls?.contains(document.activeElement)) more?.focus();
+		refocus = false;
+	});
 </script>
 
-<div class="controls">
+<div class="controls" bind:this={controls}>
 	{#if switches}
 		<div class="switch" role="group" aria-label="Card width">
 			{#each widthChoices(sized) as w (w)}
@@ -41,7 +55,7 @@
 			</div>
 		{/if}
 	{/if}
-	<button type="button" class="more" aria-label="Options for {name}" aria-haspopup="menu" title="Options" onclick={(e) => onMenu(e.currentTarget)}>
+	<button bind:this={more} type="button" class="more" aria-label="Options for {name}" aria-haspopup="menu" title="Options" onclick={(e) => onMenu(e.currentTarget)}>
 		<DotsThree size={22} weight="bold" aria-hidden="true" />
 	</button>
 </div>
