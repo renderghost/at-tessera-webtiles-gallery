@@ -88,7 +88,7 @@
 	const sizingOf = (item: StageItem) => item.sizing ?? stage.sizings[item.uri];
 	const nameOf = (item: StageItem) => stage.nameOf(item);
 	/** The size a tile runs at in its card, for its view: the card (Fill), or its declared size (Actual size). */
-	const placementOf = (item: StageItem) => placeTile(item.view, sizingOf(item), card);
+	const placementOf = (item: StageItem) => placeTile(item, sizingOf(item), card);
 	/** The tile's own shape, for picking its screenshot. */
 	const shapeOf = (item: StageItem) =>
 		aspectOf({ sizing: sizingOf(item), screenshots: item.preview?.screenshots }, card.width / card.height);

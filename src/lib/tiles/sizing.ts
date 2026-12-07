@@ -1,6 +1,6 @@
 /** Fitting a tile to its box (spec §6.3). */
 import type { MaslSizing, SizeLimits } from '@dasl/tile-lexicon';
-import type { TileView } from '../gallery/schema';
+import type { CardWidth, TileView } from '../gallery/schema';
 import { sanitiseAspect, type Size } from './geometry';
 
 const FLOOR = 48;
@@ -119,35 +119,68 @@ export function hasDeclaredSize(sizing?: MaslSizing): boolean {
 	return positive(sizing?.width) !== undefined && positive(sizing?.height) !== undefined;
 }
 
+/** A tile's look on its card, as its entry holds it (issue #7). */
+export interface CardLook {
+	view?: TileView;
+	cardWidth?: CardWidth;
+}
+
+/** The widths a card can have: Full width or Snap for a tile that declares a size; else Full, Landscape, Portrait. */
+export function widthChoices(sized: boolean): CardWidth[] {
+	return sized ? ['full', 'snap'] : ['full', 'landscape', 'portrait'];
+}
+
+/** A tile with a declared size snaps to it; one without fills the stage's width. */
+export function defaultWidth(sized: boolean): CardWidth {
+	return sized ? 'snap' : 'full';
+}
+
+/** The width a card has: the one chosen if it suits the tile, else the tile's default. */
+export function widthOf(chosen: CardWidth | undefined, sized: boolean): CardWidth {
+	return chosen !== undefined && widthChoices(sized).includes(chosen) ? chosen : defaultWidth(sized);
+}
+
+/** No card is narrower than this, unless the stage is: room for the bar's icon, a few letters and ⋯. */
+export const MIN_CARD = 160;
+const SHAPES: Partial<Record<CardWidth, number>> = { landscape: 4 / 3, portrait: 3 / 4 };
+
 /**
- * How a tile sits in its card (issue #5). `run` is the size it is told it is, locked (`limits` min = max) so
- * its own requests to resize are answered with the same size. Nothing is scaled; an axis the tile overflows
- * scrolls in the card.
+ * How a tile sits in its card (issues #5, #7). `width` is the card's; its height is always the stage's. `run` is
+ * the size the tile is told it is, locked (`limits` min = max) so its own requests to resize are answered with
+ * the same size. Nothing is scaled; an axis the tile overflows scrolls in the card.
  */
 export interface TilePlacement {
+	width: number;
 	run: Size;
 	limits: SizeLimits;
-	scrollX: boolean;
-	scrollY: boolean;
 }
 
 /**
- * Fill (the default) offers the card, kept within any declared range; Actual size runs the declared size.
+ * `room` is the most a card can have: the stage's width less its gaps, by the card's height under its bar. Fill
+ * (the default) offers the tile the card, kept within any declared range; Actual size runs its declared size. A
+ * card shaped to its tile is widened by `gutter`, the browser's scroll bar, when the tile is taller than the card.
  */
-export function placeTile(view: TileView | undefined, sizing: MaslSizing | undefined, card: Size): TilePlacement {
-	const actual = view === 'actual' && hasDeclaredSize(sizing);
+export function placeTile(look: CardLook, sizing: MaslSizing | undefined, room: Size, gutter = 0): TilePlacement {
+	const sized = hasDeclaredSize(sizing);
+	const choice = widthOf(look.cardWidth, sized);
+	const most = Math.max(1, positive(room.width) ?? 1);
+	const tall = positive(room.height) ?? 0;
+	const base = choice === 'snap' ? positive(sizing?.width)! : choice === 'full' ? most : tall * SHAPES[choice]!;
+	let width = Math.min(Math.max(base, Math.min(MIN_CARD, most)), most);
+
+	const actual = look.view === 'actual' && sized;
 	const along = (dim: 'width' | 'height'): number => {
 		if (actual) return Math.max(FLOOR, positive(sizing?.[dim])!);
 		const Dim = dim === 'width' ? 'Width' : 'Height';
 		const lo = Math.max(FLOOR, positive(sizing?.[`min${Dim}`]) ?? FLOOR);
 		const hi = Math.max(lo, positive(sizing?.[`max${Dim}`]) ?? Infinity);
-		return Math.min(Math.max(positive(card[dim]) ?? FLOOR, lo), hi);
+		return Math.min(Math.max(dim === 'width' ? width : tall, lo), hi);
 	};
 	const run = { width: along('width'), height: along('height') };
+	if (choice !== 'full' && run.height > tall + 0.5) width = Math.min(most, width + Math.max(0, gutter));
 	return {
+		width,
 		run,
-		limits: { minWidth: run.width, maxWidth: run.width, minHeight: run.height, maxHeight: run.height },
-		scrollX: run.width > card.width + 0.5,
-		scrollY: run.height > card.height + 0.5
+		limits: { minWidth: run.width, maxWidth: run.width, minHeight: run.height, maxHeight: run.height }
 	};
 }
