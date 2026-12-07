@@ -32,6 +32,12 @@
 				"uri": { "type": "string", "format": "at-uri" },
 				"label": { "type": "string", "description": "Rename override.", "maxGraphemes": 64, "maxLength": 640 },
 				"emoji": { "type": "string", "description": "Icon override.", "maxGraphemes": 1, "maxLength": 64 },
+				"view": {
+					"type": "string",
+					"description": "How the tile is shown on its card. Absent or 'fill': it is offered the card's size. 'actual': it runs at its declared size. 'fit': its declared size, scaled to show whole.",
+					"knownValues": ["fill", "actual", "fit"],
+					"maxLength": 32
+				},
 				"addedAt": { "type": "string", "format": "datetime" }
 			}
 		}

@@ -6,6 +6,13 @@
 		/** Its author just published a new version: run that, not the copy already loaded. */
 		reload?: boolean;
 	}
+
+	/** The view the current tile can be switched to (issue #5), for the header's toggle. */
+	export interface ViewChoice {
+		/** It runs at its declared size, not the card's. */
+		actual: boolean;
+		toggle: () => void;
+	}
 </script>
 
 <script lang="ts">
@@ -18,6 +25,8 @@
 	import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
 	import ArrowRight from 'phosphor-svelte/lib/ArrowRight';
 	import ArrowCounterClockwise from 'phosphor-svelte/lib/ArrowCounterClockwise';
+	import CornersIn from 'phosphor-svelte/lib/CornersIn';
+	import CornersOut from 'phosphor-svelte/lib/CornersOut';
 	import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
 	import Smiley from 'phosphor-svelte/lib/Smiley';
 	import Trash from 'phosphor-svelte/lib/Trash';
@@ -31,12 +40,14 @@
 		renamePage,
 		renameTile,
 		setPageEmoji,
-		setTileEmoji
+		setTileEmoji,
+		setTileView
 	} from '#lib/gallery/ops.js';
 	import type { TileEntry } from '#lib/gallery/model.js';
 	import type { GalleryOp } from '#lib/gallery/ops.js';
-	import { MAX_TILES } from '#lib/gallery/schema.js';
+	import { MAX_TILES, type TileView } from '#lib/gallery/schema.js';
 	import type { GalleryStore } from '#lib/gallery/store.svelte.js';
+	import { hasDeclaredSize } from '#lib/tiles/sizing.js';
 	import type { StageController, StageItem } from '#lib/tiles/stage-controller.svelte.js';
 	import { announce } from '#lib/util/announce.svelte.js';
 	import { deletePageTitle, removeTileTitle } from '#lib/util/copy.js';
@@ -59,6 +70,8 @@
 		rememberAs?: string;
 		/** Told the current page whenever it changes. */
 		onPageChange?: (rkey: string | undefined) => void;
+		/** Told whether the current tile's view can be switched, and how, whenever that changes. */
+		onViewChoice?: (choice: ViewChoice | null) => void;
 		/** Glide to this tile, then call onRevealed. */
 		reveal?: Reveal | null;
 		onRevealed?: () => void;
@@ -74,6 +87,7 @@
 		onOpenDirectory,
 		rememberAs,
 		onPageChange,
+		onViewChoice,
 		reveal = null,
 		onRevealed,
 		editing = false,
@@ -109,6 +123,8 @@
 	);
 	const pageIndex = $derived(page ? pages.indexOf(page) : -1);
 	const entryKeys = $derived(new Set(pages.flatMap((p) => p.tiles.map((t) => t.id))));
+	/** Views chosen here and not saved: a visitor's, or an owner's who can't save just now. */
+	const ownViews = $state<Record<string, TileView>>({});
 	const items = $derived<StageItem[]>(
 		(page?.tiles ?? []).map((t) => {
 			const known = catalogue.byUri(t.uri);
@@ -118,7 +134,8 @@
 				name: t.label ?? known?.name ?? '',
 				emoji: t.emoji,
 				preview: known ?? null,
-				sizing: known?.sizing
+				sizing: known?.sizing,
+				view: ownViews[t.id] ?? t.view
 			};
 		})
 	);
@@ -145,6 +162,32 @@
 		const rkey = page?.rkey;
 		untrack(() => onPageChange?.(rkey));
 	});
+
+	/** Only a tile that declares a size has one to show it at. Fit shows as Actual size until it's built. */
+	const viewChoice = $derived.by<ViewChoice | null>(() => {
+		const item = controller?.current;
+		if (!item || !hasDeclaredSize(item.sizing ?? controller?.sizings[item.uri])) return null;
+		const actual = item.view === 'actual' || item.view === 'fit';
+		return { actual, toggle: () => void setView(item.key, actual ? 'fill' : 'actual') };
+	});
+	$effect(() => {
+		const choice = viewChoice;
+		untrack(() => onViewChoice?.(choice));
+	});
+	$effect(() => () => onViewChoice?.(null));
+
+	/** The owner's choice is saved with the page; anyone else's lasts until they leave. */
+	async function setView(key: string, view: TileView) {
+		const name = nameOfKey(key);
+		const message = view === 'actual' ? `${name} now shows at its actual size` : `${name} now fills the card`;
+		if (editable && page) {
+			delete ownViews[key];
+			await applyAndSay(setTileView(page.rkey, key, view), message);
+			return;
+		}
+		ownViews[key] = view;
+		announce(message);
+	}
 
 	$effect(() => {
 		const target = reveal;
@@ -329,9 +372,19 @@
 			{ label: 'Emoji', icon: Smiley, action: () => (tilePicking = belowOrAbove(anchor)) },
 			...moves,
 			...(pages.length > 1 ? [{ label: 'Move to page…', icon: ArrowBendUpRight, action: () => (moving = anchor) }] : []),
+			...viewItems(item),
 			{ label: 'Remove from page', icon: Trash, danger: true, action: () => void removeEntry(page!.rkey, item.key) }
 		];
 	});
+
+	/** Fill the card, or Actual size: for a tile that declares a size. */
+	function viewItems(item: StageItem): MenuItem[] {
+		if (!hasDeclaredSize(item.sizing ?? controller?.sizings[item.uri])) return [];
+		const actual = item.view === 'actual' || item.view === 'fit';
+		return actual
+			? [{ label: 'Fill the card', icon: CornersIn, action: () => void setView(item.key, 'fill') }]
+			: [{ label: 'Actual size', icon: CornersOut, action: () => void setView(item.key, 'actual') }];
+	}
 
 	/** The emoji picker opens under the opener, or above it when there's no room below. */
 	function belowOrAbove(anchor: TileAnchor): TileAnchor {

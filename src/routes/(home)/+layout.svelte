@@ -18,10 +18,11 @@
 	import OfflineBanner from '#lib/ui/OfflineBanner.svelte';
 	import { connection } from '#lib/util/connection.svelte.js';
 	import EditModeToggle from '#lib/ui/EditModeToggle.svelte';
-	import GalleryView, { type Reveal } from '#lib/ui/GalleryView.svelte';
+	import GalleryView, { type Reveal, type ViewChoice } from '#lib/ui/GalleryView.svelte';
 	import Landing from '#lib/ui/Landing.svelte';
 	import NoticeBar from '#lib/ui/NoticeBar.svelte';
 	import ReauthPrompt from '#lib/ui/ReauthPrompt.svelte';
+	import TileViewToggle from '#lib/ui/TileViewToggle.svelte';
 	import { topmost } from '#lib/ui/topmost.js';
 	import { announce } from '#lib/util/announce.svelte.js';
 
@@ -34,6 +35,7 @@
 	let reveal = $state<Reveal | null>(null);
 	let editing = $state(false);
 	let organising = $state(false);
+	let viewChoice = $state<ViewChoice | null>(null);
 
 	const directoryOpen = $derived(page.route.id === '/(home)/directory');
 	const signedIn = $derived(session.status === 'signed-in');
@@ -156,6 +158,8 @@
 </script>
 
 {#snippet galleryActions()}
+	<!-- The owner's choice is saved, so like every change it's offered only while it can be. -->
+	{#if viewChoice && canEdit && !directoryOpen}<TileViewToggle choice={viewChoice} />{/if}
 	{#if canEdit && !directoryOpen}
 		<EditModeToggle bind:editing />
 		<button type="button" class="header-btn" onclick={() => (organising = true)}>
@@ -182,6 +186,7 @@
 				rememberAs="tessera:last:{session.did}"
 				onOpenDirectory={openDirectory}
 				onPageChange={(rkey) => (currentPageKey = rkey)}
+				onViewChoice={(choice) => (viewChoice = choice)}
 				reveal={directoryOpen ? null : reveal}
 				onRevealed={() => (reveal = null)}
 				{editing}

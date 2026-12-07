@@ -4,23 +4,17 @@
  */
 
 export interface Placement {
-	/** Box centre, in the container's coordinates. */
+	/** The card's centre, in the container's coordinates. */
 	x: number;
 	y: number;
-	/** Box size on screen. */
-	width: number;
-	height: number;
-	/** Tile pixels to screen pixels: view size × scale = box size. */
-	scale: number;
-	/** The size the tile itself is laid out at. */
+	/** The card: the same for every tile on the stage (issue #5). */
+	cardWidth: number;
+	cardHeight: number;
+	/** The size the tile runs at. Never scaled: centred on an axis it is smaller, scrolled on one it overflows. */
 	frameWidth: number;
 	frameHeight: number;
-	/** The box in the tile's own pixels: the window the frame is centred in, or scrolls in (§6.1). */
-	viewWidth: number;
-	viewHeight: number;
-	scrolls: boolean;
-	/** The bands' colour, above and below a frame shorter than its window. */
-	background?: string;
+	/** The browser's scroll bar width: a frame that scrolls down loses that much width to it. */
+	gutter?: number;
 	visible: boolean;
 	/** Only the current tile takes input; others sit under a shield. */
 	interactive: boolean;
@@ -55,15 +49,15 @@ export class FrameHost {
 			position: 'absolute',
 			left: '0px',
 			top: '0px',
-			transformOrigin: 'center',
 			visibility: 'hidden',
 			opacity: '0'
 		});
 		wrap.setAttribute('aria-hidden', 'true');
 		wrap.setAttribute('inert', '');
 
-		// The window: the frame scrolls in it when taller. The shield sits beside it, so it covers the
-		// whole window however far the frame has scrolled.
+		// The window: the frame scrolls in it on an axis it overflows. The shield sits beside it, so it covers
+		// the whole window however far the frame has scrolled. Nothing here paints: the card's fill is drawn by
+		// the slot beneath, so it shows around a smaller frame and never rims one that fills the card.
 		const view = document.createElement('div');
 		view.className = 'frame-view';
 		Object.assign(view.style, { position: 'absolute', inset: '0', overflowX: 'hidden', overflowY: 'hidden', overscrollBehavior: 'contain' });
@@ -89,17 +83,18 @@ export class FrameHost {
 		if (!m) return;
 		const { wrap, view, frame } = m;
 		const s = wrap.style;
-		s.width = px(p.viewWidth);
-		s.height = px(p.viewHeight);
-		// Only where there are bands: under a frame that fills its window it would rim the rounded corners.
-		const bands = !p.scrolls && p.frameHeight < p.viewHeight - 0.5;
-		if (p.background && bands) s.background = p.background;
-		else s.removeProperty('background');
+		s.width = px(p.cardWidth);
+		s.height = px(p.cardHeight);
 		frame.style.width = px(p.frameWidth);
 		frame.style.height = px(p.frameHeight);
-		frame.style.marginTop = px(p.scrolls ? 0 : Math.max(0, (p.viewHeight - p.frameHeight) / 2));
-		view.style.overflowY = p.scrolls ? 'auto' : 'hidden';
-		s.transform = `translate(${px(p.x - p.viewWidth / 2)}, ${px(p.y - p.viewHeight / 2)}) scale(${p.scale})`;
+		const overY = p.frameHeight > p.cardHeight + 0.5;
+		const across = p.cardWidth - (overY ? (p.gutter ?? 0) : 0);
+		const overX = p.frameWidth > across + 0.5;
+		frame.style.marginLeft = px(overX ? 0 : Math.max(0, (across - p.frameWidth) / 2));
+		frame.style.marginTop = px(overY ? 0 : Math.max(0, (p.cardHeight - p.frameHeight) / 2));
+		view.style.overflowX = overX ? 'auto' : 'hidden';
+		view.style.overflowY = overY ? 'auto' : 'hidden';
+		s.transform = `translate(${px(p.x - p.cardWidth / 2)}, ${px(p.y - p.cardHeight / 2)})`;
 		this.#show(m, p.visible, p.interactive, p.dim);
 	}
 

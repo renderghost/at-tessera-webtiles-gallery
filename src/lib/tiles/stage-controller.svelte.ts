@@ -3,6 +3,7 @@
  * tiles are live, and what each slot shows. The view (Stage.svelte) draws it.
  */
 import type { MaslSizing } from '@dasl/tile-lexicon';
+import type { TileView } from '../gallery/schema';
 import type { DirectoryTile } from '../directory/types';
 import type { FrameHost } from './frame-host';
 import type { Size } from './geometry';
@@ -27,6 +28,8 @@ export interface StageItem {
 	emoji?: string;
 	preview: DirectoryTile | null;
 	sizing?: MaslSizing;
+	/** How it's shown on its card (issue #5): absent means Fill. */
+	view?: TileView;
 }
 
 /** What the stage needs of a loaded tile (a `Tile` from @dasl/tile-loader). */

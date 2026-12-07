@@ -206,39 +206,31 @@ If a referenced record no longer exists, the slot shows "This tile is no longer 
 
 ## 6. Carousel and stage design
 
-### 6.1 Layout (decided: match the current tile's height)
+### 6.1 Layout (decided: one card for every tile)
 
-Barry's words: "Neighbours are drawn at 90% of the current tile's height, keeping their own proportions. Objects lined up along a vertical centre point. The height of the current tile is always consistent so that we have stability. Tiles of different sizes and proportions are scaled to this. Ultra wide and ultra tall tiles … must fit in this safe zone."
+**Revised 7 Dec** (design in [issue #5](https://github.com/renderghost/at-tessera-webtiles-gallery/issues/5)): the stage zoom, full-height boxes, 90% neighbours and coloured bands are gone. 24 real directory tiles, tested both ways on a phone and a laptop, read better offered the room and run at 1× than run at their declared size and scaled.
 
 **Safe zone.** The stage area is the viewport minus:
 - the rail or bottom bar
 - the tab strip, or the dots-and-name bar
-- a minimum peek gutter on each side, so neighbours always show: about 6% of the width (at least 48 px) on desktop, about 20 px on iPhone. **(my call)**
+- a peek gutter on each side, so neighbours always show: 6% of the width (at least 48 px) on desktop, 20 px on phones.
 
 What remains is the safe zone, **W** wide and **H** tall.
 
-**Stage zoom.** Every tile on a screen is drawn at one zoom, **z = H ÷ 800**, kept between 1 and 1.5. On a stage about 800 px tall, tiles show at the size their authors designed them for; taller stages zoom every tile up together. Text and controls are then the same size from tile to tile. **(Barry's call, 4 Dec: consistency between tiles. Replaces per-tile scaling, which drew a small fixed tile at 2.3× and a tall one at 0.6×.)** **Held at 1 for now:** the tile loader measures a frame as drawn, zoom included, so above 1 it takes every settle for a resize, guards the tile against clicks and tells it its size on screen (found in review, 4 Dec). The cap goes back to 1.5 once the loader measures the frame's own size.
+**The card.** Every tile on a stage sits in one card: the safe zone less one gap each side (24 px on desktop, 12 px on phones), **H** tall. The card's size and centre never change as you move between tiles. The `+` card is the same card.
 
-**Box rule.** Every tile's box is **H** tall, whatever its shape: only widths differ. The width is the tile's own width at the zoom (§6.3), at most **W**. A tile is drawn below the zoom only when it is wider than W at the zoom; it is then scaled to fit W.
+**Neighbours** are the same size as the current card, dimmed, and take no input.
 
-**Inside the box:**
-- A tile that can resize fills its box at the zoom.
-- A fixed-size tile shorter than the box sits centred in it, between bands of its own background colour.
-- A tile taller than the box scrolls inside it, at the zoom. Tessera does the scrolling, because such a tile fixes its own height and must not be squashed below it.
+**Views.** Each tile entry on a page can carry a `view` (§7):
+- **Fill** (absent, the default): the tile is offered the card's size and runs at 1×. A tile with a declared min/max range is offered the card clamped to it: smaller sits centred in its fill, larger scrolls in the card.
+- **Actual size** (`"actual"`, only for a tile that declares a size): it runs at its declared size, 1×, centred; the card scrolls on any axis the tile is bigger.
+- **Fit** (`"fit"`, later): its declared size, scaled to show whole. It waits on the loader measuring a frame's own size, not its size on screen; until then it shows as Actual size.
 
-**Neighbours.** Each neighbour is drawn at **0.9 × its own box**: 0.9 × H tall, at its own width. Neighbours are slightly dimmed.
+The owner's choice is saved with the page. A visitor can switch a tile for themselves; that isn't saved. The switch is the **Actual size** toggle in the header (current tile only, shown when it declares a size), and **Actual size** / **Fill the card** in the tile menu.
 
-**Alignment and spacing.**
-- Every tile is vertically centred on the **same horizontal centre line**.
-- Adjacent boxes are separated by a fixed gap: about 24 px on desktop and 12 px on iPhone. **(my call)**
-- Positions are computed outwards from the current tile, so how much of a neighbour peeks depends on the widths involved.
-- Tiles beyond the neighbours sit off-screen, but the next two on each side render as previews, so flicks look continuous.
+**Behind the tile** (while it loads, around an Actual-size tile, and behind a transparent one): its declared background colour; else its screenshot, blurred; else the surface.
 
-**In motion.** As a tile travels from a neighbour position to the centre, its scale interpolates continuously from 0.9 to 1, and positions recompute every frame so the gaps stay constant.
-
-**Stability.** The height never jumps. Only widths differ between tiles, and they change smoothly as you move.
-
-**The `+` card** follows the same rules, with a fixed portrait aspect of 3:4. **(my call)**
+**The stage behind the cards** takes a soft tint of the current tile's colour, cross-fading as you move.
 
 ### 6.2 Moving between tiles (decided: live centre, swipe gutters)
 - The centre tile is live and receives touch and clicks directly.
@@ -265,26 +257,12 @@ What remains is the safe zone, **W** wide and **H** tall.
   - Under `prefers-reduced-motion`, slides become a 150 ms cross-fade.
   - Animate transforms and opacity only.
 
-### 6.3 Fitting a tile (decided: size protocol, then scale to the box)
+### 6.3 Sizing a tile (decided: size protocol, locked)
 
-**Where a tile's aspect ratio comes from,** in order of preference, for the width a tile that can resize is offered: **(my call)**
-1. The manifest's `sizing.width` and `sizing.height`.
-2. The `sizes` of its first screenshot.
-3. Otherwise, the safe zone's own aspect ratio (W:H). Tiles that declare no shape fill the safe zone and reflow.
-
-**Size protocol:**
-- Use `tileSize(tile, frame, { width: 'tile', limits, apply })` from `@dasl/tile-loader/size`. Tessera supplies `apply` and sizes the box itself.
-- Offer the tile its box in its own pixels, `(min(H·a, W) ÷ z, H ÷ z)`, clamped to the tile's declared min/max range. Fixed dimensions stay as declared. Never offer less than the declared minimum. The loader lets the context's limits win, and a tile must not be squashed below its minimum.
-- Tiles with a range therefore usually reflow to fill their box exactly, at the zoom.
-- If a running tile settles at another width, its box (and the neighbours' positions) animate to the new layout. The height stays H.
-
-**Scaling:**
-- The frame is scaled uniformly with a CSS transform by the stage zoom: `scale = min(z, W ÷ w)` for a frame `w` wide.
-- Browsers redraw HTML and text sharply at any scale; bitmaps inside a tile may soften a little at zooms above 1.
-
-**Content-height tiles.** Tiles with `fit: "height"` take their aspect ratio from their declared width and height, not from their content height. The frame is capped at the box height and the content scrolls inside, so a long article never shrinks to an unreadable sliver.
-
-**If the M1 spike finds scaled iframes mishandle input:** run frames at 1:1 inside their box instead. Offer the exact box size; tiles that can't take it are letterboxed and scroll.
+- Every view goes through `tileSize(tile, frame, { width: 'tile', limits, apply })` from `@dasl/tile-loader/size`, with the size **locked**: `limits` min = max = the size the view runs at (§6.1), then `request` that size. The tile is told its real size, and its own resize requests get the same answer, so nothing jumps and the loader raises no false click shield.
+- On a resize or rotation the card changes, and every live tile is offered its new size.
+- Nothing is scaled. Browsers lay text out sharply at 1×, and the loader measures a scaled frame as drawn (see Fit, §6.1).
+- **Where a preview's shape comes from:** the manifest's `sizing`, else the `sizes` of its first screenshot, else the card's own shape.
 
 ### 6.4 Live frames, previews and the pool (decided: keep last 3 alive)
 - **One persistent frame layer** holds every live tile iframe for the whole session. Frames are only ever transformed, shown or hidden, never re-parented or reordered in the DOM (A1).
@@ -293,8 +271,8 @@ What remains is the safe zone, **W** wide and **H** tall.
   - When a fourth is needed, the least recently used is closed with `tile.close()`.
   - Reordering tiles or pages never closes a frame.
 - **Slots that aren't current:**
-  - A neighbour slot with a live frame shows that frame at 0.9 scale, under a transparent shield, so taps go to Tessera and not the tile.
-  - Other slots show a **static preview**: the first screenshot with the closest aspect ratio, drawn where the running tile will be (between the same bands), otherwise an icon card on the tile's `background_color`/`theme_color` with its name.
+  - A neighbour slot with a live frame shows that frame in its card, dimmed, under a transparent shield, so taps go to Tessera and not the tile.
+  - Other slots show a **loading card**: the tile's fill (§6.1), its first screenshot with the closest aspect ratio at its own shape, its name and icon, and a spinner while it starts.
 - **Starting a tile:** a tile starts when it settles in the centre. The preview stays up until the loader's `load` event, then cross-fades to the frame.
 - **Error states,** shown in the slot with a recovery action:
   - `timeout`: retry
@@ -332,6 +310,7 @@ host.renderg.tessera.page      key: tid
   uri:     at-uri             // at://<did>/ing.dasl.masl/<rkey>  (DID, never handle)
   label?:  string             // rename override, maxGraphemes 64
   emoji?:  string             // icon override, maxGraphemes 1
+  view?:   string             // how it sits on its card (§6.1): absent/"fill", "actual", "fit"; others kept as found
   addedAt: datetime
 }
 ```

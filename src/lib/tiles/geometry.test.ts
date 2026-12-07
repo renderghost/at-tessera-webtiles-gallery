@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxFor, gapFor, layoutStrip, NEIGHBOUR_SCALE, safeZone, sanitiseAspect, type Size } from './geometry';
+import { boxFor, cardFor, gapFor, layoutStrip, safeZone, sanitiseAspect, type Size } from './geometry';
 
 const desktop = safeZone({ width: 1440, height: 900 }, { top: 56, right: 0, bottom: 0, left: 72 });
 const phone = safeZone({ width: 390, height: 844 }, { top: 0, right: 0, bottom: 0, left: 0 });
@@ -63,34 +63,53 @@ describe('boxFor', () => {
 	});
 });
 
+describe('cardFor', () => {
+	it('is the safe zone less a gap each side: the same card for every tile', () => {
+		expect(cardFor(desktop)).toEqual({ width: desktop.width - 48, height: desktop.height });
+		expect(cardFor(phone)).toEqual({ width: 326, height: 820 });
+	});
+
+	it('leaves today\'s gutter of each neighbour showing: 82 px on this desktop, 20 px on a phone', () => {
+		const card = cardFor(desktop);
+		const slots = layoutStrip([card, card, card], 1, desktop);
+		expect(1440 - (slots[2].x - card.width / 2)).toBeCloseTo(82);
+		expect(slots[0].x + card.width / 2 - 72).toBeCloseTo(82);
+		const pc = cardFor(phone);
+		const ps = layoutStrip([pc, pc, pc], 1, phone);
+		expect(390 - (ps[2].x - pc.width / 2)).toBeCloseTo(20);
+	});
+
+	it('never goes below 1 px', () => {
+		const tiny = safeZone({ width: 30, height: 10 }, { top: 0, right: 0, bottom: 0, left: 0 });
+		expect(cardFor(tiny).width).toBeGreaterThanOrEqual(1);
+		expect(cardFor(tiny).height).toBeGreaterThanOrEqual(1);
+	});
+});
+
 describe('layoutStrip', () => {
 	const boxes: Size[] = [boxFor(1, desktop), boxFor(16 / 9, desktop), boxFor(3 / 4, desktop), boxFor(3 / 4, desktop)];
 	const gap = gapFor(desktop);
 
-	it('centres the current tile at scale 1 with neighbours at 0.9 and constant gaps', () => {
+	it('draws every slot at scale 1, neighbours included, with constant gaps', () => {
 		for (let pos = 0; pos < boxes.length; pos++) {
 			const slots = layoutStrip(boxes, pos, desktop);
 			expect(slots[pos].x).toBeCloseTo(desktop.centreX);
-			expect(slots[pos].scale).toBe(1);
 			slots.forEach((s, i) => {
-				if (i !== pos) expect(s.scale).toBe(NEIGHBOUR_SCALE);
+				expect(s.scale).toBe(1);
 				expect(s.y).toBe(desktop.centreY);
 				expect(s.distance).toBe(Math.abs(i - pos));
 			});
 			for (let i = 0; i + 1 < slots.length; i++) {
-				const right = slots[i].x + (slots[i].width * slots[i].scale) / 2;
-				const left = slots[i + 1].x - (slots[i + 1].width * slots[i + 1].scale) / 2;
+				const right = slots[i].x + slots[i].width / 2;
+				const left = slots[i + 1].x - slots[i + 1].width / 2;
 				expect(Math.abs(left - right - gap)).toBeLessThan(0.01);
 			}
 		}
 	});
 
-	it('interpolates scale between slots mid-move', () => {
-		const slots = layoutStrip(boxes, 1.5, desktop);
-		expect(slots[1].scale).toBeCloseTo(0.95);
-		expect(slots[2].scale).toBeCloseTo(0.95);
-		expect(slots[0].scale).toBeCloseTo(0.9);
-		expect(slots[1].distance).toBeCloseTo(0.5);
+	it('keeps every slot at scale 1 mid-move', () => {
+		for (const s of layoutStrip(boxes, 1.5, desktop)) expect(s.scale).toBe(1);
+		expect(layoutStrip(boxes, 1.5, desktop)[1].distance).toBeCloseTo(0.5);
 	});
 
 	it('rubber-bands past the start by shifting everything right', () => {

@@ -11,11 +11,19 @@ export const MAX_TILES = 500;
 export const MAX_PAGES = 200;
 const EPOCH = '1970-01-01T00:00:00.000Z';
 
+/**
+ * How a tile is shown on its card. Fill (the default, written as no value) offers it the card; Actual size
+ * runs it at its declared size. Fit (declared size, scaled to show whole) is known but not offered yet.
+ */
+export const TILE_VIEWS = ['fill', 'actual', 'fit'] as const;
+export type TileView = (typeof TILE_VIEWS)[number];
+
 export interface TileRefRecord {
 	id: string;
 	uri: string;
 	label?: string;
 	emoji?: string;
+	view?: TileView;
 	addedAt: string;
 }
 
@@ -42,7 +50,7 @@ export interface PageKeep {
 }
 
 const PAGE_KEYS = new Set(['$type', 'name', 'emoji', 'tiles', 'createdAt', 'updatedAt']);
-const REF_KEYS = new Set(['id', 'uri', 'label', 'emoji', 'addedAt']);
+const REF_KEYS = new Set(['id', 'uri', 'label', 'emoji', 'view', 'addedAt']);
 
 function unknownFields(v: Record<string, unknown>, known: Set<string>): Record<string, unknown> | undefined {
 	const out = Object.fromEntries(Object.entries(v).filter(([k]) => !known.has(k)));
@@ -71,6 +79,11 @@ export function cleanName(v: unknown): string | undefined {
 /** An emoji: exactly one grapheme, or nothing. */
 export function cleanEmoji(v: unknown): string | undefined {
 	return typeof v === 'string' && graphemeCount(v) === 1 ? v : undefined;
+}
+
+/** A view Tessera knows, or nothing. */
+export function cleanView(v: unknown): TileView | undefined {
+	return TILE_VIEWS.find((view) => view === v);
 }
 
 /** True for at://<did>/ing.dasl.masl/<rkey> — a DID authority, never a handle. */
@@ -103,13 +116,17 @@ export function validatePage(v: unknown): { page: PageRecord; dropped: number; k
 			return;
 		}
 		seen.add(id);
+		// A view from a newer Tessera is kept to write back; the tile shows at Fill meanwhile.
+		const view = cleanView(entry.view);
+		const strange = view === undefined && typeof entry.view === 'string' ? { view: entry.view } : undefined;
 		const extra = unknownFields(entry, REF_KEYS);
-		if (extra) refFields[id] = extra;
+		if (extra || strange) refFields[id] = { ...extra, ...strange };
 		const ref: TileRefRecord = { id, uri: entry.uri, addedAt: datetime(entry.addedAt) };
 		const label = cleanName(entry.label);
 		if (label !== undefined) ref.label = label;
 		const emoji = cleanEmoji(entry.emoji);
 		if (emoji !== undefined) ref.emoji = emoji;
+		if (view !== undefined) ref.view = view;
 		tiles.push(ref);
 	});
 

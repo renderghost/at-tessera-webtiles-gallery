@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aspectOf, fitTile, frameRequest, roomFor, stageZoom } from './sizing';
+import { aspectOf, fitTile, frameRequest, hasDeclaredSize, placeTile, roomFor, stageZoom } from './sizing';
 
 describe('aspectOf', () => {
 	it('prefers declared sizing, then a screenshot, then the fallback', () => {
@@ -140,5 +140,72 @@ describe('fitTile', () => {
 			expect(fit.box).toEqual(zone);
 			expect(fit.scrolls).toBe(false);
 		}
+	});
+});
+
+describe('placeTile', () => {
+	const card = { width: 1220, height: 700 };
+	const locked = (w: number, h: number) => ({ minWidth: w, maxWidth: w, minHeight: h, maxHeight: h });
+
+	it('Fill offers a sized tile the card, locked, with nothing to scroll', () => {
+		expect(placeTile('fill', { width: 800, height: 450 }, card)).toEqual({
+			run: card,
+			limits: locked(1220, 700),
+			scrollX: false,
+			scrollY: false
+		});
+	});
+
+	it('Fill offers a tile with no declared size the card', () => {
+		expect(placeTile('fill', undefined, card).run).toEqual(card);
+		expect(placeTile(undefined, undefined, card).run).toEqual(card);
+	});
+
+	it('Fill keeps the card within a declared range', () => {
+		const p = placeTile('fill', { minWidth: 200, maxWidth: 600, minHeight: 100, maxHeight: 300 }, card);
+		expect(p.run).toEqual({ width: 600, height: 300 });
+		expect(p.limits).toEqual(locked(600, 300));
+		expect([p.scrollX, p.scrollY]).toEqual([false, false]);
+	});
+
+	it('Fill with a minimum bigger than the card scrolls on that axis', () => {
+		const p = placeTile('fill', { minHeight: 900 }, card);
+		expect(p.run).toEqual({ width: 1220, height: 900 });
+		expect([p.scrollX, p.scrollY]).toEqual([false, true]);
+	});
+
+	it('Actual size runs at the declared size, locked', () => {
+		const p = placeTile('actual', { width: 360, height: 300 }, card);
+		expect(p.run).toEqual({ width: 360, height: 300 });
+		expect(p.limits).toEqual(locked(360, 300));
+		expect([p.scrollX, p.scrollY]).toEqual([false, false]);
+	});
+
+	it('Actual size bigger than the card scrolls on each axis it overflows', () => {
+		expect(placeTile('actual', { width: 1600, height: 1000 }, card)).toMatchObject({ scrollX: true, scrollY: true });
+		expect(placeTile('actual', { width: 720, height: 1500 }, card)).toMatchObject({ scrollX: false, scrollY: true });
+	});
+
+	it('Actual size without a usable declared size is Fill', () => {
+		expect(placeTile('actual', undefined, card).run).toEqual(card);
+		expect(placeTile('actual', { width: -5, height: Number.NaN }, card).run).toEqual(card);
+	});
+
+	it('Fit shows at Actual size until it ships', () => {
+		expect(placeTile('fit', { width: 360, height: 300 }, card)).toEqual(placeTile('actual', { width: 360, height: 300 }, card));
+	});
+
+	it('never offers less than the 48 px floor', () => {
+		expect(placeTile('fill', undefined, { width: 10, height: 0 }).run).toEqual({ width: 48, height: 48 });
+	});
+});
+
+describe('hasDeclaredSize', () => {
+	it('is true only for a positive declared width and height', () => {
+		expect(hasDeclaredSize({ width: 360, height: 300 })).toBe(true);
+		expect(hasDeclaredSize({ width: 360 })).toBe(false);
+		expect(hasDeclaredSize({ width: 0, height: 300 })).toBe(false);
+		expect(hasDeclaredSize({ minWidth: 200, maxWidth: 600 })).toBe(false);
+		expect(hasDeclaredSize(undefined)).toBe(false);
 	});
 });

@@ -1,5 +1,7 @@
 # Stage zoom: one zoom, one height, for every tile
 
+> **Superseded 7 Dec** by one card for every tile, at 1× ([issue #5](https://github.com/renderghost/at-tessera-webtiles-gallery/issues/5); spec §6.1, §6.3).
+
 Short design for a change to spec §6.1, §6.3 and §6.4 (`2026-12-04-tessera-design.md`), approved by Barry on 4 Dec.
 
 ## Why

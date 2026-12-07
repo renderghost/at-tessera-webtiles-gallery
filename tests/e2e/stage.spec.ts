@@ -2,8 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { ALICE, BOB, type MockAtNetwork } from './support/network';
 import { useTestSession } from './support/test-session';
-import { stageZoom } from '../../src/lib/tiles/sizing';
-import { COUNTER, GRANTED, LINKER, PLAIN, SMALL, TALL, WIDE, publishTile, seedGallery, tileFrame, tileUri, type FixtureTile } from './support/tiles';
+import { COUNTER, GRANTED, LINKER, PLAIN, SMALL, TALL, TINY, WIDE, publishTile, seedGallery, tileFrame, tileUri, type FixtureTile } from './support/tiles';
 
 const HOME = '3home00000001';
 
@@ -20,9 +19,24 @@ const stage = (page: Page) => page.getByTestId('stage');
 const slot = (page: Page, key: string) => page.locator(`[data-testid="slot"][data-key="${key}"]`);
 const key = (i: number) => `${HOME}-e${i}`;
 const frameOf = (page: Page, k: string) => page.locator(`.frame-wrap[data-key="${k}"] iframe`);
+const wrapOf = (page: Page, k: string) => page.locator(`.frame-wrap[data-key="${k}"]`);
 const windowOf = (page: Page, k: string) => page.locator(`.frame-wrap[data-key="${k}"] .frame-view`);
-/** The stage zoom (§6.1) for a space this tall: the app's own rule, so the checks follow it. */
-const zoomFor = (height: number) => stageZoom({ width: 1, height });
+
+interface Box {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+/** Within a pixel or two: layout is sub-pixel. */
+const near = (a: number, b: number, what = '') => expect(Math.abs(a - b), `${what} ${a} vs ${b}`).toBeLessThan(2);
+const sameBox = (a: Box, b: Box) => {
+	near(a.x, b.x, 'x');
+	near(a.y, b.y, 'y');
+	near(a.width, b.width, 'width');
+	near(a.height, b.height, 'height');
+};
+const box = async (l: { boundingBox(): Promise<Box | null> }) => (await l.boundingBox())!;
 
 async function arriveAt(page: Page, index: number) {
 	await expect(stage(page)).toHaveAttribute('data-index', String(index));
@@ -47,101 +61,64 @@ test('centre tile runs', async ({ page, net }) => {
 	await expect(counter.locator('#count')).toHaveText('1');
 });
 
-test('→ moves to next tile and neighbour is 90%', async ({ page, net }) => {
-	await openGallery(page, net, [COUNTER, PLAIN, LINKER]);
+test('every tile sits in the same card; neighbours are the same size, dimmed', async ({ page, net }) => {
+	await openGallery(page, net, [COUNTER, WIDE, SMALL, TALL]);
 	await liveAt(page, 0);
-	const before = (await slot(page, key(0)).boundingBox())!;
-	await page.keyboard.press('ArrowRight');
-	await arriveAt(page, 1);
-	const neighbour = (await slot(page, key(0)).boundingBox())!;
-	const current = (await slot(page, key(1)).boundingBox())!;
-	expect(Math.abs(neighbour.height - before.height * 0.9)).toBeLessThan(2);
-	expect(Math.abs(current.height - before.height)).toBeLessThan(2);
-	expect(Math.abs(current.y + current.height / 2 - (neighbour.y + neighbour.height / 2))).toBeLessThan(2);
+	const card = await box(slot(page, key(0)));
+	const area = await box(stage(page));
+	// All the room between the peeks, centred.
+	expect(card.x).toBeGreaterThan(area.x);
+	near(card.x - area.x, area.x + area.width - (card.x + card.width), 'peeks');
+	for (const i of [1, 2, 3]) {
+		await focusTessera(page);
+		await page.keyboard.press('ArrowRight');
+		await liveAt(page, i);
+		sameBox(await box(slot(page, key(i))), card);
+		const before = await box(slot(page, key(i - 1)));
+		near(before.width, card.width, 'neighbour width');
+		near(before.height, card.height, 'neighbour height');
+		near(before.y, card.y, 'neighbour top');
+		await expect(wrapOf(page, key(i))).toHaveCSS('opacity', '1');
+		await expect(wrapOf(page, key(i - 1))).toHaveCSS('opacity', '0.72');
+	}
 });
 
-/** The sizing checks (§6.1), run on the default screens and again where the zoom is above 1. */
-function sizingTests(tall: boolean) {
-	// On a tall screen the stage is over 800 px tall: where a zoom above 1 would apply.
-	const atZoom = async (page: Page, height: number) => {
-		if (tall) expect(height).toBeGreaterThan(800);
-	};
-	test('a wide tile keeps its own shape, in a full-height space', async ({ page, net }) => {
-		await openGallery(page, net, [WIDE, PLAIN]);
+/** Fill, the default (issue #5): every tile is offered the card and runs at 1×, whatever size it declares. */
+function fillTests() {
+	for (const tile of [WIDE, SMALL, TALL, PLAIN]) {
+		test(`${tile.name} fills the card`, async ({ page, net }) => {
+			await openGallery(page, net, [tile, COUNTER]);
+			await liveAt(page, 0);
+			const card = await box(slot(page, key(0)));
+			sameBox(await box(frameOf(page, key(0))), card);
+			// Nothing to scroll in the card, and no guard: the tile runs at the size it was told.
+			const window = windowOf(page, key(0));
+			expect(await window.evaluate((v) => v.scrollHeight <= v.clientHeight + 1 && v.scrollWidth <= v.clientWidth + 1)).toBe(true);
+			await expect(page.locator('.tile-shield')).toHaveCount(0);
+		});
+	}
+
+	test('a tile is told the card’s size', async ({ page, net }) => {
+		await openGallery(page, net, [GRANTED, PLAIN]);
 		await liveAt(page, 0);
-		const space = (await slot(page, key(0)).boundingBox())!;
-		await atZoom(page, space.height);
-		const frame = (await frameOf(page, key(0)).boundingBox())!;
-		expect(frame.width / frame.height).toBeCloseTo(4, 1);
-		expect(Math.abs(frame.width - space.width)).toBeLessThan(2);
-		const view = page.viewportSize()!;
-		expect(space.x).toBeGreaterThanOrEqual(0);
-		expect(space.x + space.width).toBeLessThanOrEqual(view.width);
-		await focusTessera(page);
-		await page.keyboard.press('ArrowRight');
-		await arriveAt(page, 1);
-		const next = (await slot(page, key(1)).boundingBox())!;
-		expect(Math.abs(next.height - space.height)).toBeLessThan(2);
-	});
-
-	test('a small fixed tile is drawn at the stage’s zoom, centred in a full-height space', async ({ page, net }) => {
-		await openGallery(page, net, [SMALL, PLAIN]);
-		await liveAt(page, 0);
-		const space = (await slot(page, key(0)).boundingBox())!;
-		await atZoom(page, space.height);
-		const frame = (await frameOf(page, key(0)).boundingBox())!;
-		const scale = frame.width / 560;
-		expect(frame.height / 400).toBeCloseTo(scale, 2);
-		expect(scale).toBeLessThanOrEqual(zoomFor(space.height) + 0.01);
-		if (page.viewportSize()!.width >= 1000) expect(scale).toBeCloseTo(zoomFor(space.height), 2);
-		expect(Math.abs(frame.width - space.width)).toBeLessThan(2);
-		expect(Math.abs(frame.y + frame.height / 2 - (space.y + space.height / 2))).toBeLessThan(2);
-		expect(space.height - frame.height).toBeGreaterThan(20);
-
-		// The bands are the tile's: a drag across them moves nothing.
-		const bandY = space.y + (frame.y - space.y) / 2;
-		await page.mouse.move(space.x + space.width / 2, bandY);
-		await page.mouse.down();
-		await page.mouse.move(space.x + space.width / 2 - 300, bandY, { steps: 12 });
-		await page.mouse.up();
-		await arriveAt(page, 0);
-
-		await focusTessera(page);
-		await page.keyboard.press('ArrowRight');
-		await arriveAt(page, 1);
-		const next = (await slot(page, key(1)).boundingBox())!;
-		expect(Math.abs(next.height - space.height)).toBeLessThan(2);
-	});
-
-	test('a tall fixed tile scrolls inside its space, and scrolling it changes neither tile nor page', async ({ page, net }) => {
-		await openGallery(page, net, [TALL, PLAIN]);
-		await liveAt(page, 0);
-		const space = (await slot(page, key(0)).boundingBox())!;
-		await atZoom(page, space.height);
-		const frame = (await frameOf(page, key(0)).boundingBox())!;
-		if (page.viewportSize()!.width >= 1000) expect(frame.width / 400).toBeCloseTo(zoomFor(space.height), 2);
-		expect(frame.height).toBeGreaterThan(space.height + 10);
-		const view = windowOf(page, key(0));
-		expect(await view.evaluate((v) => v.scrollHeight > v.clientHeight + 1)).toBe(true);
-		// A tile drawn smaller than its own size (wider than a phone) is measured by the loader as drawn, so it is
-		// guarded for a moment after it settles (up to 4 s on a touch screen), and the guard takes no scroll.
-		await expect(page.locator('.tile-shield')).toHaveCount(0, { timeout: 6_000 });
-		await page.mouse.move(space.x + space.width / 2, space.y + space.height / 2);
-		await page.mouse.wheel(0, 400);
-		await expect.poll(() => view.evaluate((v) => v.scrollTop)).toBeGreaterThan(0);
-		await arriveAt(page, 0);
+		const card = await box(slot(page, key(0)));
+		const frame = await tileFrame(page, '#granted');
+		await expect.poll(() => frame.locator('#granted').textContent()).toBe(await frame.locator('body').evaluate(() => `${innerWidth}x${innerHeight}`));
+		const [w, h] = await frame.locator('body').evaluate(() => [innerWidth, innerHeight]);
+		near(w, card.width, 'told width');
+		near(h, card.height, 'told height');
 	});
 }
 
-sizingTests(false);
+fillTests();
 
-/** A screen tall enough that the stage zoom is above 1 (H > 800). */
+/** A screen taller than any the old zoom rule was tuned for: the card simply grows. */
 const TALL_SCREEN = { width: 1440, height: 1300 };
 
 test.describe('on a tall screen', () => {
 	test.use({ viewport: TALL_SCREEN });
 
-	sizingTests(true);
+	fillTests();
 
 	test('a tile takes its first clicks as soon as it starts', async ({ page, net }) => {
 		await openGallery(page, net, [COUNTER, PLAIN]);
@@ -152,59 +129,138 @@ test.describe('on a tall screen', () => {
 		await expect(frame.locator('#count')).toHaveText('3');
 		await expect(page.locator('.tile-shield')).toHaveCount(0);
 	});
+});
 
-	test('a tile is told its own size, not its size on screen', async ({ page, net }) => {
-		await openGallery(page, net, [GRANTED, PLAIN]);
+test('behind a tile with no colour the stage is the page’s own; behind one with a colour, a tint of it', async ({ page, net }) => {
+	await openGallery(page, net, [PLAIN, SMALL]);
+	await liveAt(page, 0);
+	const paper = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+	await expect(stage(page)).toHaveCSS('background-color', paper);
+	await focusTessera(page);
+	await page.keyboard.press('ArrowRight');
+	await liveAt(page, 1);
+	await expect(stage(page)).not.toHaveCSS('background-color', paper);
+});
+
+test('a loading tile shows its colour, name and a spinner on the card', async ({ page, net }) => {
+	await openGallery(page, net, [SMALL, PLAIN]);
+	const card = slot(page, key(0)).locator('.card');
+	await expect(card).toHaveAttribute('data-fill', 'colour');
+	await expect(card).toHaveCSS('background-color', 'rgb(29, 26, 22)');
+	await expect(card.locator('.name')).toHaveText('Small Fixed');
+	await liveAt(page, 0);
+	await expect(card.locator('.loading')).toHaveCount(0);
+});
+
+/** Opens a gallery whose first tile the owner has set to Actual size. */
+async function openActual(page: Page, net: MockAtNetwork, tile: FixtureTile) {
+	const uris = [await publishTile(net, BOB, tile), await publishTile(net, BOB, PLAIN)];
+	const games = await publishTile(net, BOB, COUNTER);
+	seedGallery(net, ALICE, [
+		{ rkey: HOME, name: 'Home', tiles: uris, views: { 0: 'actual' } },
+		{ rkey: '3games0000001', name: 'Games', tiles: [games] }
+	]);
+	await useTestSession(page, ALICE);
+	await page.goto('/');
+	await liveAt(page, 0);
+}
+
+test.describe('Actual size', () => {
+	test('a small tile shows at its own size, centred on its colour', async ({ page, net }) => {
+		await openActual(page, net, SMALL);
+		const card = await box(slot(page, key(0)));
+		const frame = await box(frameOf(page, key(0)));
+		near(frame.width, 560, 'width');
+		near(frame.height, 400, 'height');
+		const window = windowOf(page, key(0));
+		if (card.width >= 560) near(frame.x + frame.width / 2, card.x + card.width / 2, 'centre x');
+		// Narrower than the tile (a phone): the card scrolls across instead.
+		else expect(await window.evaluate((v) => v.scrollWidth > v.clientWidth + 1)).toBe(true);
+		near(frame.y + frame.height / 2, card.y + card.height / 2, 'centre y');
+		await expect(slot(page, key(0)).locator('.card')).toHaveCSS('background-color', 'rgb(29, 26, 22)');
+	});
+
+	test('a tall tile scrolls in its card, and scrolling it changes neither tile nor page', async ({ page, net }) => {
+		await openActual(page, net, TALL);
+		const card = await box(slot(page, key(0)));
+		const frame = await box(frameOf(page, key(0)));
+		near(frame.height, 1336, 'height');
+		near(frame.y, card.y, 'top');
+		const window = windowOf(page, key(0));
+		expect(await window.evaluate((v) => v.scrollHeight > v.clientHeight + 1)).toBe(true);
+		await expect(page.locator('.tile-shield')).toHaveCount(0);
+		await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+		await page.mouse.wheel(0, 400);
+		await expect.poll(() => window.evaluate((v) => v.scrollTop)).toBeGreaterThan(0);
+		await arriveAt(page, 0);
+		await expect(stage(page)).toHaveAttribute('aria-label', 'Home tiles');
+	});
+
+	test('it keeps its scroll position when you go to another page and back', async ({ page, net }) => {
+		await openActual(page, net, TALL);
+		const window = windowOf(page, key(0));
+		await window.evaluate((v) => (v.scrollTop = 200));
+		await focusTessera(page);
+		await page.keyboard.press('ArrowDown');
+		await expect(stage(page)).toHaveAttribute('aria-label', 'Games tiles');
+		await page.keyboard.press('ArrowUp');
+		await expect(stage(page)).toHaveAttribute('aria-label', 'Home tiles');
 		await liveAt(page, 0);
-		const frame = await tileFrame(page, '#granted');
-		await expect
-			.poll(async () => [await frame.locator('#granted').textContent(), await frame.locator('body').evaluate(() => `${innerWidth}x${innerHeight}`)])
-			.toEqual(await frame.locator('body').evaluate(() => [`${innerWidth}x${innerHeight}`, `${innerWidth}x${innerHeight}`]));
+		await expect.poll(() => window.evaluate((v) => v.scrollTop)).toBe(200);
+	});
+
+	test('a drag across the fill around the tile is the tile’s: it changes neither tile nor page', async ({ page, net }) => {
+		await openActual(page, net, TINY);
+		const card = await box(slot(page, key(0)));
+		const frame = await box(frameOf(page, key(0)));
+		const x = card.x + card.width / 2;
+		const below = card.y + card.height - 8;
+		expect(below).toBeGreaterThan(frame.y + frame.height + 4);
+		// Up asks for the next page (Games); left for the next tile.
+		await page.mouse.move(x, below);
+		await page.mouse.down();
+		await page.mouse.move(x - 200, below - Math.min(200, below - (frame.y + frame.height) - 4), { steps: 12 });
+		await page.mouse.up();
+		await arriveAt(page, 0);
+		await expect(stage(page)).toHaveAttribute('aria-label', 'Home tiles');
+	});
+
+	test('a sideways swipe over the card scrolls the card, not the stage', async ({ page, net }, info) => {
+		test.skip(info.project.name !== 'desktop', 'a trackpad’s two-finger swipe');
+		await openActual(page, net, WIDE);
+		const card = await box(slot(page, key(0)));
+		const frame = await box(frameOf(page, key(0)));
+		const window = windowOf(page, key(0));
+		// Over the fill above the tile: inside the card, outside the tile's own frame.
+		await page.mouse.move(card.x + card.width / 2, (card.y + frame.y) / 2);
+		await page.mouse.wheel(300, 0);
+		await expect.poll(() => window.evaluate((v) => v.scrollLeft)).toBeGreaterThan(0);
+		await page.waitForTimeout(400);
+		await arriveAt(page, 0);
+	});
+
+	test('a tile that declares no size fills the card', async ({ page, net }) => {
+		await openActual(page, net, PLAIN);
+		sameBox(await box(frameOf(page, key(0))), await box(slot(page, key(0))));
 	});
 });
 
-test('a tall tile keeps its scroll position when you go to another page and back', async ({ page, net }) => {
-	const tall = await publishTile(net, BOB, TALL);
-	const plain = await publishTile(net, BOB, PLAIN);
-	seedGallery(net, ALICE, [
-		{ rkey: HOME, name: 'Home', tiles: [tall] },
-		{ rkey: '3games0000001', name: 'Games', tiles: [plain] }
-	]);
-	await useTestSession(page, ALICE);
-	await page.goto('/');
+test('a drag that starts on a peek moves between tiles; one inside the tile does not', async ({ page, net }) => {
+	await openGallery(page, net, [COUNTER, PLAIN, LINKER]);
 	await liveAt(page, 0);
-	const view = windowOf(page, key(0));
-	await view.evaluate((v) => (v.scrollTop = 200));
-	await focusTessera(page);
-	await page.keyboard.press('ArrowDown');
-	await expect(stage(page)).toHaveAttribute('aria-label', 'Games tiles');
-	await page.keyboard.press('ArrowUp');
-	await expect(stage(page)).toHaveAttribute('aria-label', 'Home tiles');
-	await liveAt(page, 0);
-	await expect.poll(() => view.evaluate((v) => v.scrollTop)).toBe(200);
-});
-
-test('a drag up a tile’s band changes neither tile nor page', async ({ page, net }) => {
-	const small = await publishTile(net, BOB, SMALL);
-	const plain = await publishTile(net, BOB, PLAIN);
-	seedGallery(net, ALICE, [
-		{ rkey: HOME, name: 'Home', tiles: [small, plain] },
-		{ rkey: '3games0000001', name: 'Games', tiles: [plain] }
-	]);
-	await useTestSession(page, ALICE);
-	await page.goto('/');
-	await liveAt(page, 0);
-	const space = (await slot(page, key(0)).boundingBox())!;
-	const frame = (await frameOf(page, key(0)).boundingBox())!;
-	// Up asks for the next page (Games), from the band below the tile.
-	const x = space.x + space.width / 2;
-	const bottom = space.y + space.height - 8;
-	await page.mouse.move(x, bottom);
-	await page.mouse.down();
-	await page.mouse.move(x, bottom - Math.min(200, space.y + space.height - (frame.y + frame.height) - 16), { steps: 12 });
-	await page.mouse.up();
+	const card = await box(slot(page, key(0)));
+	const y = card.y + card.height / 2;
+	const drag = async (from: number) => {
+		await page.mouse.move(from, y);
+		await page.mouse.down();
+		await page.mouse.move(from - 240, y, { steps: 12 });
+		await page.mouse.up();
+	};
+	await drag(card.x + card.width / 2);
 	await arriveAt(page, 0);
-	await expect(stage(page)).toHaveAttribute('aria-label', 'Home tiles');
+	const view = page.viewportSize()!;
+	await drag(view.width - (view.width - card.x - card.width) / 3);
+	await arriveAt(page, 1);
 });
 
 test('Counter keeps its state after visiting two other tiles and returning', async ({ page, net }) => {

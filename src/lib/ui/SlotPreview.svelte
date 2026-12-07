@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { graphemes } from '#lib/util/graphemes.js';
-	import { pickPreview, safeColour } from '#lib/tiles/preview.js';
+	import { pickPreview } from '#lib/tiles/preview.js';
 	import type { SlotAction, SlotState } from '#lib/tiles/runtime.js';
 	import type { StageItem } from '#lib/tiles/stage-controller.svelte.js';
 	import SlotError from './SlotError.svelte';
@@ -11,62 +11,61 @@
 		status: SlotState;
 		/** The tile's own shape, for picking a screenshot. */
 		aspect: number;
-		/** How much of the card's height the running tile covers: a screenshot is drawn that tall, centred. */
-		fill?: number;
-		/** The bands' colour (§6.1), already checked; also the card's colour when there is no screenshot. */
-		background?: string;
+		/** The card's fill: the tile's declared colour, already checked. Without one, its screenshot, blurred. */
+		colour?: string;
 		onAction: (action: SlotAction) => void;
 	}
-	let { item, name, status, aspect, fill = 1, background: bands, onAction }: Props = $props();
+	let { item, name, status, aspect, colour, onAction }: Props = $props();
 
-	const preview = $derived(pickPreview(item.preview ?? { screenshots: [] }, aspect));
-	const background = $derived(
-		bands ?? safeColour(item.preview?.backgroundColor) ?? safeColour(item.preview?.themeColor) ?? 'var(--surface-raised)'
-	);
-	const shotFill = $derived(Number.isFinite(fill) && fill > 0 ? Math.min(fill, 1) : 1);
+	const shot = $derived(pickPreview({ screenshots: item.preview?.screenshots ?? [] }, aspect));
+	const iconUrl = $derived(item.preview?.iconUrl);
 	const glyph = $derived(item.emoji ?? (graphemes(name.trim())[0] ?? '◇').toLocaleUpperCase());
-	let failed = $state(false);
+	const live = $derived(status.kind === 'live');
+	let shotFailed = $state(false);
+	let iconFailed = $state(false);
 	$effect(() => {
-		void preview;
-		failed = false;
+		void shot;
+		shotFailed = false;
 	});
+	$effect(() => {
+		void iconUrl;
+		iconFailed = false;
+	});
+	const hasShot = $derived(shot.kind === 'screenshot' && !shotFailed);
 </script>
 
-<div class="card" style:background>
-	{#if preview.kind === 'screenshot' && !failed}
-		<img
-			class="shot"
-			style:top="{(1 - shotFill) * 50}%"
-			style:height="{shotFill * 100}%"
-			src={preview.url}
-			alt=""
-			loading="lazy"
-			decoding="async"
-			referrerpolicy="no-referrer"
-			draggable="false"
-			onerror={() => (failed = true)}
-		/>
-	{:else}
-		<div class="face">
-			{#if preview.kind === 'icon' && !failed}
-				<img
-					class="icon"
-					src={preview.url}
-					alt=""
-					decoding="async"
-					referrerpolicy="no-referrer"
-					draggable="false"
-					onerror={() => (failed = true)}
-				/>
+<!-- The card (issue #5): its fill shows while the tile loads, around a tile smaller than the card and behind a
+     transparent one; the screenshot, name and spinner give way to the tile once it is live. -->
+<div class="card" class:live style:background={colour ?? 'var(--surface-raised)'} data-fill={colour ? 'colour' : hasShot ? 'blur' : 'surface'}>
+	{#if !colour && hasShot && shot.kind === 'screenshot'}
+		<img class="backdrop" src={shot.url} alt="" decoding="async" referrerpolicy="no-referrer" draggable="false" />
+	{/if}
+	<div class="content" aria-hidden={live ? 'true' : undefined}>
+		{#if hasShot && shot.kind === 'screenshot'}
+			<img
+				class="shot"
+				src={shot.url}
+				alt=""
+				loading="lazy"
+				decoding="async"
+				referrerpolicy="no-referrer"
+				draggable="false"
+				onerror={() => (shotFailed = true)}
+			/>
+		{/if}
+		<div class="label">
+			{#if iconUrl && !iconFailed}
+				<img class="icon" src={iconUrl} alt="" decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (iconFailed = true)} />
 			{:else}
 				<span class="glyph" aria-hidden="true">{glyph}</span>
 			{/if}
 			<span class="name">{name}</span>
+			{#if status.kind === 'loading'}
+				<span class="loading" role="img" aria-label="Starting {name}"></span>
+			{/if}
 		</div>
-	{/if}
-	{#if status.kind === 'loading'}
-		<span class="loading" role="img" aria-label="Starting {name}"></span>
-	{:else if status.kind === 'error'}
+	</div>
+	{#if status.kind === 'error'}
 		<SlotError error={status} {onAction} />
 	{/if}
 </div>
@@ -81,55 +80,85 @@
 		outline: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
 		outline-offset: -1px;
 	}
-	.shot {
+	.backdrop {
 		position: absolute;
-		left: 0;
-		width: 100%;
+		inset: -12%;
+		width: 124%;
+		height: 124%;
 		object-fit: cover;
-		/* A tall tile shows its top first, as the running tile does. */
-		object-position: center top;
-		display: block;
+		filter: blur(36px) saturate(1.2);
+		opacity: 0.9;
 		user-select: none;
+		pointer-events: none;
 	}
-	.face {
+	.content {
 		position: absolute;
 		inset: 0;
-		display: grid;
-		place-content: center;
-		justify-items: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
 		gap: var(--space-3);
-		padding: var(--space-4);
-		text-align: center;
+		padding: var(--space-5) var(--space-4);
+		transition: opacity 200ms ease;
 	}
-	.icon {
-		width: clamp(48px, 22%, 128px);
-		aspect-ratio: 1;
+	.live .content {
+		opacity: 0;
+	}
+	.shot {
+		/* At its own shape, whole, centred: the tile lays itself out afresh when it starts. */
+		display: block;
+		min-height: 0;
+		max-width: 100%;
+		max-height: 100%;
+		flex: 0 1 auto;
 		object-fit: contain;
-		border-radius: 22%;
+		border-radius: calc(var(--radius-card) * 0.6);
+		box-shadow: var(--shadow);
+		user-select: none;
 	}
-	.glyph {
-		font-family: var(--font-display);
-		font-variation-settings: 'SOFT' 100;
-		font-weight: 800;
-		font-size: clamp(2.5rem, 8vw, 5rem);
-		line-height: 1;
-	}
-	.name {
-		max-width: 24ch;
-		font-weight: 600;
-		font-size: clamp(0.95rem, 1.6vw, 1.2rem);
-		overflow-wrap: anywhere;
-		background: color-mix(in srgb, var(--surface-raised) 82%, transparent);
-		padding: var(--space-1) var(--space-3);
+	.label {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		max-width: 100%;
+		flex: none;
+		background: color-mix(in srgb, var(--surface-raised) 86%, transparent);
+		padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
 		border-radius: var(--radius-pill);
 		color: var(--ink);
 	}
+	.icon,
+	.glyph {
+		width: 28px;
+		height: 28px;
+		flex: none;
+		border-radius: 22%;
+	}
+	.icon {
+		object-fit: contain;
+	}
+	.glyph {
+		display: grid;
+		place-items: center;
+		font-family: var(--font-display);
+		font-variation-settings: 'SOFT' 100;
+		font-weight: 800;
+		font-size: 1.1rem;
+		line-height: 1;
+	}
+	.name {
+		min-width: 0;
+		font-weight: 600;
+		font-size: clamp(0.9rem, 1.4vw, 1.05rem);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.loading {
-		position: absolute;
-		right: var(--space-3);
-		bottom: var(--space-3);
-		width: 18px;
-		height: 18px;
+		width: 16px;
+		height: 16px;
+		flex: none;
 		border-radius: 50%;
 		border: 2.5px solid color-mix(in srgb, var(--ink) 18%, transparent);
 		border-top-color: var(--accent);
@@ -143,6 +172,9 @@
 	@media (prefers-reduced-motion: reduce) {
 		.loading {
 			animation-duration: 3s;
+		}
+		.content {
+			transition-duration: 0ms;
 		}
 	}
 </style>

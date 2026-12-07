@@ -17,7 +17,8 @@ test.beforeEach(async ({ page, net }, info) => {
 	const tall = await publishTile(net, BOB, TALL);
 	const plain = await publishTile(net, BOB, PLAIN);
 	seedGallery(net, ALICE, [
-		{ rkey: HOME, name: 'Home', tiles: [tall, plain] },
+		// Actual size: the tall tile runs at its own height and the card scrolls.
+		{ rkey: HOME, name: 'Home', tiles: [tall, plain], views: { 0: 'actual' } },
 		{ rkey: '3games0000001', name: 'Games', tiles: [plain] }
 	]);
 	await useTestSession(page, ALICE);
@@ -27,9 +28,14 @@ test.beforeEach(async ({ page, net }, info) => {
 
 test('a scrolling tile’s scroll bar sits beside it, not over it', async ({ page }) => {
 	const view = windowOf(page);
-	const room = await view.evaluate((v) => ({ client: v.clientWidth, frame: v.querySelector('iframe')!.offsetWidth, bar: (v as HTMLElement).offsetWidth - v.clientWidth }));
+	const room = await view.evaluate((v) => {
+		const frame = v.querySelector('iframe')!;
+		return { client: v.clientWidth, frame: frame.offsetWidth, left: frame.offsetLeft, bar: (v as HTMLElement).offsetWidth - v.clientWidth };
+	});
 	expect(room.bar).toBeGreaterThan(0);
 	expect(room.client).toBeGreaterThanOrEqual(room.frame);
+	// Centred in the room the bar leaves.
+	expect(Math.abs(room.left - (room.client - room.frame) / 2)).toBeLessThan(2);
 });
 
 test('dragging a tall tile’s scroll bar scrolls it, and changes neither tile nor page', async ({ page }) => {

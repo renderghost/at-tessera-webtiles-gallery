@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { diffWrites, writeStrategy } from './diff';
 import { emptyGallery, type Gallery, type Page, type TileEntry } from './model';
-import { addPage, addTile, deletePage, movePage, renamePage, touch } from './ops';
+import { addPage, addTile, deletePage, movePage, renamePage, setTileView, touch } from './ops';
 
 const DID = 'did:plc:owneraaaaaaaaaaaaaaaaaaa';
 const T0 = '2026-12-01T00:00:00.000Z';
@@ -27,6 +27,12 @@ describe('diffWrites', () => {
 		const kept: Page = { ...page('p1', 'Home', [{ ...tile('a'), extra: { pinned: true } }]), keep: { fields: { note: 'kept' }, hiddenRefs: hidden } };
 		const prev: Gallery = { ...persisted(), pages: [kept, page('p2', 'Games')] };
 		expect(diffWrites(prev, renamePage('p1', 'Start')(prev), T1)[0]).toHaveProperty('value', { note: 'kept', $type: P, name: 'Start', tiles: [{ pinned: true, ...tile('a') }, ...hidden], createdAt: T0, updatedAt: T1 });
+	});
+
+	it('writes a tile\'s view with its entry', () => {
+		const prev = persisted();
+		const next = touch(T1, prev)(setTileView('p1', 'a', 'actual')(prev));
+		expect(diffWrites(prev, next, T1)[0]).toHaveProperty('value.tiles', [{ ...tile('a'), view: 'actual' }]);
 	});
 
 	it('first persist creates the page and the gallery', () => {

@@ -17,6 +17,24 @@ describe('validatePage', () => {
 		expect(out).toEqual({ page: page({ emoji: '🏠', tiles }), dropped: 0 });
 	});
 
+	it('keeps a known view on a tile', () => {
+		const out = validatePage(page({ tiles: [{ id: 'a', uri: tileUri('1'), view: 'actual', addedAt: T }] }))!;
+		expect(out.page.tiles[0].view).toBe('actual');
+		expect(out.keep).toBeUndefined();
+	});
+
+	it('keeps a view it does not know as a field to write back, and shows the tile at Fill', () => {
+		const out = validatePage(page({ tiles: [{ id: 'a', uri: tileUri('1'), view: 'zoom', addedAt: T }] }))!;
+		expect(out.page.tiles[0]).not.toHaveProperty('view');
+		expect(out.keep?.refFields.a).toEqual({ view: 'zoom' });
+	});
+
+	it('drops a view that is not a string', () => {
+		const out = validatePage(page({ tiles: [{ id: 'a', uri: tileUri('1'), view: 3, addedAt: T }] }))!;
+		expect(out.page.tiles[0]).not.toHaveProperty('view');
+		expect(out.keep).toBeUndefined();
+	});
+
 	it('returns null when name is missing or not a string', () => {
 		expect(validatePage(page({ name: undefined }))).toBeNull();
 		expect(validatePage(page({ name: 42 }))).toBeNull();

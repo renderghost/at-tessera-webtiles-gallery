@@ -1,13 +1,15 @@
 /** The in-memory gallery: pages in order, each with its tiles in order. */
 import { parseAtUri } from '../at/ids';
 import type { RecordOf } from '../at/repo';
-import type { GalleryRecord, PageKeep, PageRecord } from './schema';
+import type { GalleryRecord, PageKeep, PageRecord, TileView } from './schema';
 
 export interface TileEntry {
 	id: string;
 	uri: string;
 	label?: string;
 	emoji?: string;
+	/** How it's shown on its card; absent means Fill. */
+	view?: TileView;
 	addedAt: string;
 	/** Fields of the ref Tessera doesn't know: they travel with the tile and are written back. */
 	extra?: Record<string, unknown>;

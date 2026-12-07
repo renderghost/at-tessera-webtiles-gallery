@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { ALICE, BOB, type MockAtNetwork } from './support/network';
 import { useTestSession } from './support/test-session';
-import { COUNTER, PLAIN, publishTile, seedGallery, tileUri } from './support/tiles';
+import { COUNTER, PLAIN, SMALL, publishTile, seedGallery, tileUri } from './support/tiles';
 
 async function twoPages(net: MockAtNetwork, owner = ALICE) {
 	const plain = await publishTile(net, BOB, PLAIN);
@@ -33,6 +33,22 @@ test('public gallery is read-only', async ({ page, net }) => {
 	await expect(page.getByTestId('plus-slot')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'New page' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Games' })).toBeVisible();
+});
+
+test('a public gallery’s header keeps every control on one line, the view toggle included', async ({ page, net }) => {
+	const small = await publishTile(net, BOB, SMALL);
+	seedGallery(net, BOB, [{ rkey: '3home00000001', name: 'Home', tiles: [small] }]);
+	await page.goto('/@bob.test');
+	await stageReady(page);
+	await expect(page.getByRole('button', { name: 'Actual size' })).toBeVisible();
+	const signIn = page.getByRole('banner').getByRole('link', { name: 'Sign in' });
+	// The lines its words are set on.
+	const lines = await signIn.evaluate((el) => {
+		const range = document.createRange();
+		range.selectNodeContents(el);
+		return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+	});
+	expect(lines).toBe(1);
 });
 
 test('a missing tile in a public gallery offers no Remove', async ({ page, net }) => {
