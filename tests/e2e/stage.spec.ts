@@ -97,7 +97,7 @@ test.describe('beside narrow cards', () => {
 
 	test('every card any of which is on the stage is drawn, however far along; one well off it is not', async ({ page, net }, info) => {
 		test.skip(info.project.name !== 'desktop', 'room for several cards');
-		const tiles = Array.from({ length: 7 }, (_, i) => ({ ...TINY, rkey: `3tinycopy000${i}` }));
+		const tiles = Array.from({ length: 10 }, (_, i) => ({ ...TINY, rkey: `3tinycopy000${i}` }));
 		// Listed, so every card knows its tile's size before the tile starts.
 		serveDirectory(net, tiles.map((tile) => ({ actor: BOB, tile })));
 		await openGallery(page, net, tiles);
@@ -105,7 +105,8 @@ test.describe('beside narrow cards', () => {
 		const area = await box(stage(page));
 		const third = await box(slot(page, key(3)));
 		expect(third.x).toBeLessThan(area.x + area.width);
-		await expect(slot(page, key(6))).toHaveCount(0);
+		// Cards are drawn up to half a stage beyond its edge, ready to slide in; the tenth is further.
+		await expect(slot(page, key(9))).toHaveCount(0);
 	});
 });
 
