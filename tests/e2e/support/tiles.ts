@@ -37,7 +37,7 @@ export const WIDE: FixtureTile = {
 	sizing: { width: 1600, height: 400 }
 };
 
-/** A small fixed-size tile: drawn at the stage's zoom, between bands of its own colour. */
+/** A tile designed small, with its own colour: fills the card, or shows at its own size on that colour. */
 export const SMALL: FixtureTile = {
 	rkey: '3smallfixed01',
 	name: 'Small Fixed',
@@ -46,7 +46,7 @@ export const SMALL: FixtureTile = {
 	backgroundColor: '#1d1a16'
 };
 
-/** A tall fixed-size tile: drawn at the stage's zoom, scrolling inside its space. */
+/** A tile designed tall: fills the card, or shows at its own size, the card scrolling. */
 export const TALL: FixtureTile = {
 	rkey: '3tallfixed001',
 	name: 'Tall Fixed',
@@ -146,6 +146,8 @@ export interface SeedPage {
 	name: string;
 	emoji?: string;
 	tiles: string[];
+	/** Each tile's saved view, by its place on the page. */
+	views?: Record<number, string>;
 }
 
 /** Writes a gallery with these pages straight into the owner's repo. */
@@ -156,7 +158,7 @@ export function seedGallery(net: MockAtNetwork, owner: MockActor, pages: SeedPag
 			$type: 'host.renderg.tessera.page',
 			name: p.name,
 			...(p.emoji ? { emoji: p.emoji } : {}),
-			tiles: p.tiles.map((uri, i) => ({ id: `${p.rkey}-e${i}`, uri, addedAt: at })),
+			tiles: p.tiles.map((uri, i) => ({ id: `${p.rkey}-e${i}`, uri, ...(p.views?.[i] ? { view: p.views[i] } : {}), addedAt: at })),
 			createdAt: at,
 			updatedAt: at
 		});

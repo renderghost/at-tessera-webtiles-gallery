@@ -118,7 +118,8 @@
 				name: t.label ?? known?.name ?? '',
 				emoji: t.emoji,
 				preview: known ?? null,
-				sizing: known?.sizing
+				sizing: known?.sizing,
+				view: t.view
 			};
 		})
 	);
