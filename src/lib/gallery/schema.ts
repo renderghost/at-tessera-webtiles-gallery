@@ -12,11 +12,18 @@ export const MAX_PAGES = 200;
 const EPOCH = '1970-01-01T00:00:00.000Z';
 
 /**
- * How a tile is shown on its card. Fill (the default, written as no value) offers it the card; Actual size
- * runs it at its declared size. Fit (declared size, scaled to show whole) is known but not offered yet.
+ * A tile's height on its card (issue #7). Fill (the default, written as no value) offers it the card's height;
+ * Actual size runs it at its declared size.
  */
-export const TILE_VIEWS = ['fill', 'actual', 'fit'] as const;
+export const TILE_VIEWS = ['fill', 'actual'] as const;
 export type TileView = (typeof TILE_VIEWS)[number];
+
+/**
+ * A card's width (issue #7). For a tile that declares a size: Full width, or Snap (its declared width, the
+ * default). For one that doesn't: Full width (the default), Landscape (4:3) or Portrait (3:4).
+ */
+export const CARD_WIDTHS = ['full', 'snap', 'landscape', 'portrait'] as const;
+export type CardWidth = (typeof CARD_WIDTHS)[number];
 
 export interface TileRefRecord {
 	id: string;
@@ -24,6 +31,7 @@ export interface TileRefRecord {
 	label?: string;
 	emoji?: string;
 	view?: TileView;
+	cardWidth?: CardWidth;
 	addedAt: string;
 }
 
@@ -50,7 +58,7 @@ export interface PageKeep {
 }
 
 const PAGE_KEYS = new Set(['$type', 'name', 'emoji', 'tiles', 'createdAt', 'updatedAt']);
-const REF_KEYS = new Set(['id', 'uri', 'label', 'emoji', 'view', 'addedAt']);
+const REF_KEYS = new Set(['id', 'uri', 'label', 'emoji', 'view', 'cardWidth', 'addedAt']);
 
 function unknownFields(v: Record<string, unknown>, known: Set<string>): Record<string, unknown> | undefined {
 	const out = Object.fromEntries(Object.entries(v).filter(([k]) => !known.has(k)));
@@ -86,6 +94,11 @@ export function cleanView(v: unknown): TileView | undefined {
 	return TILE_VIEWS.find((view) => view === v);
 }
 
+/** A card width Tessera knows, or nothing. */
+export function cleanCardWidth(v: unknown): CardWidth | undefined {
+	return CARD_WIDTHS.find((width) => width === v);
+}
+
 /** True for at://<did>/ing.dasl.masl/<rkey> — a DID authority, never a handle. */
 export function isTileUri(v: unknown): v is string {
 	if (typeof v !== 'string') return false;
@@ -116,17 +129,22 @@ export function validatePage(v: unknown): { page: PageRecord; dropped: number; k
 			return;
 		}
 		seen.add(id);
-		// A view from a newer Tessera is kept to write back; the tile shows at Fill meanwhile.
+		// A view or width from a newer Tessera is kept to write back; the tile shows at its default meanwhile.
 		const view = cleanView(entry.view);
-		const strange = view === undefined && typeof entry.view === 'string' ? { view: entry.view } : undefined;
+		const cardWidth = cleanCardWidth(entry.cardWidth);
+		const strange = {
+			...(view === undefined && typeof entry.view === 'string' ? { view: entry.view } : {}),
+			...(cardWidth === undefined && typeof entry.cardWidth === 'string' ? { cardWidth: entry.cardWidth } : {})
+		};
 		const extra = unknownFields(entry, REF_KEYS);
-		if (extra || strange) refFields[id] = { ...extra, ...strange };
+		if (extra || Object.keys(strange).length) refFields[id] = { ...extra, ...strange };
 		const ref: TileRefRecord = { id, uri: entry.uri, addedAt: datetime(entry.addedAt) };
 		const label = cleanName(entry.label);
 		if (label !== undefined) ref.label = label;
 		const emoji = cleanEmoji(entry.emoji);
 		if (emoji !== undefined) ref.emoji = emoji;
 		if (view !== undefined) ref.view = view;
+		if (cardWidth !== undefined) ref.cardWidth = cardWidth;
 		tiles.push(ref);
 	});
 

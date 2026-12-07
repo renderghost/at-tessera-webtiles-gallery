@@ -163,11 +163,11 @@
 		untrack(() => onPageChange?.(rkey));
 	});
 
-	/** Only a tile that declares a size has one to show it at. Fit shows as Actual size until it's built. */
+	/** Only a tile that declares a size has one to show it at. */
 	const viewChoice = $derived.by<ViewChoice | null>(() => {
 		const item = controller?.current;
 		if (!item || !hasDeclaredSize(item.sizing ?? controller?.sizings[item.uri])) return null;
-		const actual = item.view === 'actual' || item.view === 'fit';
+		const actual = item.view === 'actual';
 		return { actual, toggle: () => void setView(item.key, actual ? 'fill' : 'actual') };
 	});
 	$effect(() => {
@@ -380,7 +380,7 @@
 	/** Fill the card, or Actual size: for a tile that declares a size. */
 	function viewItems(item: StageItem): MenuItem[] {
 		if (!hasDeclaredSize(item.sizing ?? controller?.sizings[item.uri])) return [];
-		const actual = item.view === 'actual' || item.view === 'fit';
+		const actual = item.view === 'actual';
 		return actual
 			? [{ label: 'Fill the card', icon: CornersIn, action: () => void setView(item.key, 'fill') }]
 			: [{ label: 'Actual size', icon: CornersOut, action: () => void setView(item.key, 'actual') }];

@@ -15,6 +15,7 @@ import {
 	renameTile,
 	setPageEmoji,
 	setTileEmoji,
+	setTileCardWidth,
 	setTileView,
 	touch
 } from './ops';
@@ -164,6 +165,27 @@ describe('ops', () => {
 		expect(pageOf(setTileView('p1', 'a', undefined)(actual), 'p1')!.tiles[0]).not.toHaveProperty('view');
 		expect(setTileView('p1', 'a', 'fill')(g)).toBe(g);
 		expect(setTileView('p1', 'missing', 'actual')(g)).toBe(g);
+	});
+
+	it('setTileCardWidth saves a width and clears it', () => {
+		const g = fixture();
+		const full = setTileCardWidth('p1', 'a', 'full')(g);
+		expect(pageOf(full, 'p1')!.tiles[0].cardWidth).toBe('full');
+		expect(setTileCardWidth('p1', 'a', 'full')(full)).toBe(full);
+		expect(pageOf(setTileCardWidth('p1', 'a', undefined)(full), 'p1')!.tiles[0]).not.toHaveProperty('cardWidth');
+		expect(setTileCardWidth('p1', 'a', undefined)(g)).toBe(g);
+		expect(setTileCardWidth('p1', 'missing', 'full')(g)).toBe(g);
+	});
+
+	it('a choice replaces a view or width Tessera did not know, so it does not come back', () => {
+		const g = fixture();
+		const strange = { ...g, pages: g.pages.map((p) => (p.rkey === 'p1' ? { ...p, tiles: p.tiles.map((t, i) => (i === 0 ? { ...t, extra: { view: 'zoom', cardWidth: 'square', pinned: true } } : t)) } : p)) };
+		const filled = pageOf(setTileView('p1', 'a', 'fill')(strange), 'p1')!.tiles[0];
+		expect(filled.extra).toEqual({ cardWidth: 'square', pinned: true });
+		const wide = pageOf(setTileCardWidth('p1', 'a', undefined)(strange), 'p1')!.tiles[0];
+		expect(wide.extra).toEqual({ view: 'zoom', pinned: true });
+		const both = pageOf(setTileCardWidth('p1', 'a', 'full')(setTileView('p1', 'a', 'actual')(strange)), 'p1')!.tiles[0];
+		expect(both).toMatchObject({ view: 'actual', cardWidth: 'full', extra: { pinned: true } });
 	});
 
 	it('setTileEmoji sets and clears an override, ignoring more than one grapheme', () => {

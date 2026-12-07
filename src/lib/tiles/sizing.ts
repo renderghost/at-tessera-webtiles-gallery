@@ -133,10 +133,9 @@ export interface TilePlacement {
 
 /**
  * Fill (the default) offers the card, kept within any declared range; Actual size runs the declared size.
- * Fit shows at Actual size until it ships: it needs the tile loader to measure a frame's own size.
  */
 export function placeTile(view: TileView | undefined, sizing: MaslSizing | undefined, card: Size): TilePlacement {
-	const actual = (view === 'actual' || view === 'fit') && hasDeclaredSize(sizing);
+	const actual = view === 'actual' && hasDeclaredSize(sizing);
 	const along = (dim: 'width' | 'height'): number => {
 		if (actual) return Math.max(FLOOR, positive(sizing?.[dim])!);
 		const Dim = dim === 'width' ? 'Width' : 'Height';

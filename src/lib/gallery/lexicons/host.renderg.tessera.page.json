@@ -34,8 +34,14 @@
 				"emoji": { "type": "string", "description": "Icon override.", "maxGraphemes": 1, "maxLength": 64 },
 				"view": {
 					"type": "string",
-					"description": "How the tile is shown on its card. Absent or 'fill': it is offered the card's size. 'actual': it runs at its declared size. 'fit': its declared size, scaled to show whole.",
-					"knownValues": ["fill", "actual", "fit"],
+					"description": "The tile's height on its card. Absent or 'fill': it is offered the card's height. 'actual': it runs at its declared size.",
+					"knownValues": ["fill", "actual"],
+					"maxLength": 32
+				},
+				"cardWidth": {
+					"type": "string",
+					"description": "The card's width. 'full': the stage's width. 'snap': the tile's declared width. 'landscape' and 'portrait': 4:3 and 3:4 of the card's height. Absent: 'snap' for a tile that declares a size, else 'full'.",
+					"knownValues": ["full", "snap", "landscape", "portrait"],
 					"maxLength": 32
 				},
 				"addedAt": { "type": "string", "format": "datetime" }

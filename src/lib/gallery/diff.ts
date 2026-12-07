@@ -17,6 +17,7 @@ export function pageRecord(p: Page): PageRecord {
 		if (t.label !== undefined) ref.label = t.label;
 		if (t.emoji !== undefined) ref.emoji = t.emoji;
 		if (t.view !== undefined) ref.view = t.view;
+		if (t.cardWidth !== undefined) ref.cardWidth = t.cardWidth;
 		return ref;
 	});
 	// Refs the view hides go back after the ones it shows: written as they were read.

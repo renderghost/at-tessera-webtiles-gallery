@@ -191,10 +191,6 @@ describe('placeTile', () => {
 		expect(placeTile('actual', { width: -5, height: Number.NaN }, card).run).toEqual(card);
 	});
 
-	it('Fit shows at Actual size until it ships', () => {
-		expect(placeTile('fit', { width: 360, height: 300 }, card)).toEqual(placeTile('actual', { width: 360, height: 300 }, card));
-	});
-
 	it('never offers less than the 48 px floor', () => {
 		expect(placeTile('fill', undefined, { width: 10, height: 0 }).run).toEqual({ width: 48, height: 48 });
 	});
